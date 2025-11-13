@@ -20,9 +20,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +54,7 @@ import androidx.compose.runtime.mutableStateListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancel
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.SocketTimeoutException
@@ -66,12 +70,17 @@ import org.json.JSONArray
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.size
+import android.content.SharedPreferences
+import androidx.preference.PreferenceManager
+import androidx.core.content.edit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 
 data class BusInfo(
     val garageNo: String,
@@ -89,14 +98,146 @@ data class StationInfo(
     val stationGpsY: String
 )
 
+data class LineGroup(
+    val actualLineNumber: String,
+    val lineTitle: String,
+    val buses: List<BusInfo>
+)
+
 class MainActivity : ComponentActivity() {
+
+    private lateinit var sharedPreferences: SharedPreferences
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this)
+
+        // Launch station update in background without blocking UI
+        activityScope.launch(Dispatchers.IO) {
+            try {
+                checkAndUpdateStations()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
         setContent {
             FindMyBusTheme {
                 Main()
             }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // Clean up coroutine scope
+        activityScope.coroutineContext.cancel()
+    }
+
+    fun checkAndUpdateStations() {
+        activityScope.launch(Dispatchers.Main) {
+            try {
+                val currentVersion = sharedPreferences.getString("stations_version", null)
+                val newVersion = fetchStationsVersion()
+
+                if (newVersion != null && (currentVersion == null || currentVersion != newVersion)) {
+                    val stations = fetchStations()
+                    if (stations != null && stations.isNotEmpty()) {
+                        saveStations(stations)
+                        sharedPreferences.edit {
+                            putString("stations_version", newVersion)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    private suspend fun fetchStationsVersion(): String? {
+        return withContext(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
+            try {
+                val url = URL("https://online.nsmart.rs/publicapi/v1/announcement/announcement.php?action=get_booking_version")
+                connection = url.openConnection() as HttpURLConnection
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Connection", "close")
+
+                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+                    val version = JSONObject(response).optString("version", "")
+                    version.ifBlank { null }
+                } else {
+                    null
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                null
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private suspend fun fetchStations(): List<StationInfo>? {
+        return withContext(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
+            try {
+                val url = URL("https://online.nsmart.rs/publicapi/v1/announcement/announcement.php?action=get_stations")
+                connection = url.openConnection() as HttpURLConnection
+                connection.connectTimeout = 10000
+                connection.readTimeout = 10000
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Connection", "close")
+
+                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    val response = connection.inputStream.bufferedReader().use { it.readText() }
+                    val stationsArray = JSONArray(response)
+                    val stations = mutableListOf<StationInfo>()
+
+                    for (i in 0 until stationsArray.length()) {
+                        val station = stationsArray.getJSONObject(i)
+                        stations.add(
+                            StationInfo(
+                                station.optString("stationName", ""),
+                                station.optInt("stationsBetween", 0),
+                                station.optString("stationGpsX", ""),
+                                station.optString("stationGpsY", "")
+                            )
+                        )
+                    }
+                    stations
+                } else {
+                    null
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                null
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun saveStations(stations: List<StationInfo>) {
+        val stationsJson = JSONArray()
+        stations.forEach { station ->
+            val stationObj = JSONObject().apply {
+                put("stationName", station.stationName)
+                put("stationsBetween", station.stationsBetween)
+                put("stationGpsX", station.stationGpsX)
+                put("stationGpsY", station.stationGpsY)
+            }
+            stationsJson.put(stationObj)
+        }
+        sharedPreferences.edit {
+            putString("cached_stations", stationsJson.toString())
         }
     }
 }
@@ -187,12 +328,8 @@ fun getLogoResourceForGarage(garageNo: String): Int {
     }
 }
 
-fun getLogoSizeForGarage(garageNo: String): Int {
-    val garageNum = garageNo.toIntOrNull() ?: return 48
-    return when (garageNum) {
-        in 1100..1114 -> 48
-        else -> 48
-    }
+fun getLogoSizeForGarage(@Suppress("UNUSED_PARAMETER") garageNo: String): Int {
+    return 48
 }
 
 fun httpGetRaw1(urlStr: String, headers: Map<String, String> = emptyMap()): Pair<Int, String> {
@@ -269,6 +406,32 @@ fun getAllBusesInfo(announcementsJson: String): List<BusInfo> {
     return busMap.values.sortedBy { it.garageNo.toIntOrNull() ?: Int.MAX_VALUE }
 }
 
+fun getLineGroups(announcementsJson: String, filterLineNumber: String? = null): List<LineGroup> {
+    val allBuses = getAllBusesInfo(announcementsJson)
+
+    val groupMap = mutableMapOf<Pair<String, String>, MutableList<BusInfo>>()
+
+    for (bus in allBuses) {
+        val lineNum = bus.actualLineNumber.ifBlank { "Unknown" }
+        val lineTitle = bus.lineTitle.ifBlank { "Unknown" }
+
+        if (filterLineNumber != null && !lineNum.equals(filterLineNumber, ignoreCase = true)) {
+            continue
+        }
+
+        val key = Pair(lineNum, lineTitle)
+        groupMap.getOrPut(key) { mutableListOf() }.add(bus)
+    }
+
+    return groupMap.map { (key, buses) ->
+        LineGroup(
+            actualLineNumber = key.first,
+            lineTitle = key.second,
+            buses = buses.sortedBy { it.garageNo.toIntOrNull() ?: Int.MAX_VALUE }
+        )
+    }.sortedWith(compareBy({ it.actualLineNumber.toIntOrNull() ?: Int.MAX_VALUE }, { it.actualLineNumber }))
+}
+
 fun getStationsForGarage(announcementsJson: String, garageNo: String): List<StationInfo> {
     val stationsMap = mutableMapOf<String, StationInfo>()
 
@@ -333,12 +496,11 @@ fun processAnnouncementsJson(announcementsJson: String, filterGarage: String? = 
         }
 
         for (item in stanice) {
-            var garageNo = item.optString("garage_no", "").ifBlank { item.optString("garageNo", "") }
+            val garageNo = item.optString("garage_no", "").ifBlank { item.optString("garageNo", "") }
             if (garageNo.isBlank()) continue
 
             if (printedGarages.contains(garageNo)) continue
 
-            val stationName = item.optString("station_name", "").ifBlank { item.optString("stationName", "") }
             val lineTitle = item.optString("line_title", "").ifBlank { item.optString("lineTitle", "") }
             val actualLineNumber = item.optString("actual_line_number", "")
                 .ifBlank { item.optString("line_number", "") }
@@ -360,16 +522,13 @@ fun processAnnouncementsJson(announcementsJson: String, filterGarage: String? = 
                 }
             }
 
-            val latDisplay = if (lat.isNotBlank()) lat else "X"
-            val lonDisplay = if (lon.isNotBlank()) lon else "X"
-
             val mapPart = if (lat.isNotBlank() && lon.isNotBlank()) {
                 " | Map: https://www.google.com/maps?q=${lat},${lon}"
             } else {
                 ""
             }
 
-            val display = "${if (actualLineNumber.isNotBlank()) actualLineNumber else "X"} ${if (lineTitle.isNotBlank()) lineTitle else "X"} | Garage: ${if (garageNo.isNotBlank()) garageNo else "X"} | $mapPart"
+            val display = "${actualLineNumber.ifBlank { "X" }} ${lineTitle.ifBlank { "X" }} | Garage: ${garageNo.ifBlank { "X" }} | $mapPart"
 
             if (filterGarage == null) {
                 displays.add(display)
@@ -412,7 +571,7 @@ fun extractMapUrl(display: String): Pair<String, String?> {
     return if (idx >= 0) {
         val main = display.substring(0, idx)
         val url = display.substring(idx + marker.length).trim()
-        Pair(main, if (url.isNotBlank()) url else null)
+        Pair(main, url.ifBlank { null })
     } else {
         Pair(display, null)
     }
@@ -420,13 +579,13 @@ fun extractMapUrl(display: String): Pair<String, String?> {
 
 fun openMapUrl(context: Context, url: String) {
     try {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
             setPackage("com.google.android.apps.maps")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
-        val fallback = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+    } catch (_: ActivityNotFoundException) {
+        val fallback = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(fallback)
@@ -441,8 +600,9 @@ fun Search(
     announcementsJson: String,
     status: String,
     searchResult: List<String>,
+    lineGroupResults: List<LineGroup>,
     onFetchData: () -> Unit,
-    onSearch: (String) -> Unit
+    onSearch: (String, Int) -> Unit
 ) {
     val hasAnnouncements = announcementsJson.isNotBlank()
     if (hasAnnouncements) {
@@ -450,6 +610,116 @@ fun Search(
     }
 
     val segoe = FontFamily(Typeface.create("Segoe UI", Typeface.NORMAL))
+    val ctx = LocalContext.current
+
+    val options = listOf("Garage Number", "Line Number")
+    val selected = remember { mutableStateOf(0) }
+    val garageInputValue = remember { mutableStateOf("") }
+    val selectedLineIndex = remember { mutableStateOf(0) }
+    var selectedGarageFromSearch by remember { mutableStateOf<String?>(null) }
+    var stationsListFromSearch by remember { mutableStateOf<List<StationInfo>>(emptyList()) }
+
+    // Get all available lines when in Line Number mode
+    val availableLines = remember(announcementsJson, selected.value) {
+        if (selected.value == 1 && announcementsJson.isNotBlank()) {
+            val lineGroups = getLineGroups(announcementsJson, null)
+            lineGroups.map { "${it.actualLineNumber} - ${it.lineTitle}" }
+        } else {
+            emptyList()
+        }
+    }
+
+    // Auto-search when line number is selected
+    LaunchedEffect(selectedLineIndex.value, selected.value) {
+        if (selected.value == 1 && availableLines.isNotEmpty() && announcementsJson.isNotBlank()) {
+            val lineNumber = availableLines[selectedLineIndex.value].split(" - ").firstOrNull()?.trim() ?: ""
+            if (lineNumber.isNotBlank()) {
+                onSearch(lineNumber, 1)
+            }
+        }
+    }
+
+    // If a garage is selected from search, show full screen stations view
+    if (selectedGarageFromSearch != null) {
+        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Stations for Garage $selectedGarageFromSearch",
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = segoe
+                    )
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Button(
+                    onClick = {
+                        selectedGarageFromSearch = null
+                        stationsListFromSearch = emptyList()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4169E1))
+                ) {
+                    Text("Back", color = Color.White)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (stationsListFromSearch.isEmpty()) {
+                    Text("No stations found for this garage.", color = Color.White)
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                        items(stationsListFromSearch) { station ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = station.stationName,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = "Stations between: ${station.stationsBetween}",
+                                        color = Color.Gray,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    if (station.stationGpsX.isNotBlank() && station.stationGpsY.isNotBlank()) {
+                                        Text(
+                                            text = "Coordinates: ${station.stationGpsX}, ${station.stationGpsY}",
+                                            color = Color.Gray,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                }
+                                if (station.stationGpsX.isNotBlank() && station.stationGpsY.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        "Map",
+                                        color = Color(0xFF4169E1),
+                                        textDecoration = TextDecoration.Underline,
+                                        modifier = Modifier
+                                            .clickable {
+                                                openMapUrl(ctx, "https://www.google.com/maps?q=${station.stationGpsX},${station.stationGpsY}")
+                                            }
+                                            .padding(start = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -466,8 +736,6 @@ fun Search(
                 )
             )
 
-            val options = listOf("Garage Number", "Line Number")
-            val selected = remember { mutableStateOf(0) }
             Spacer(modifier = Modifier.height(2.dp))
 
             Box(
@@ -484,78 +752,147 @@ fun Search(
                 modifier = Modifier
             )
 
-            val garageInput = remember { mutableStateOf("") }
+            Spacer(modifier = Modifier.height(12.dp))
 
             if (selected.value == 0) {
-                Spacer(modifier = Modifier.height(12.dp))
-
+                // Garage Number mode - text input
                 OutlinedTextField(
-                    value = garageInput.value,
-                    onValueChange = { garageInput.value = it },
+                    value = garageInputValue.value,
+                    onValueChange = { garageInputValue.value = it },
                     placeholder = { Text("Enter garage number", color = Color.Gray) },
                     modifier = Modifier
                         .fillMaxWidth(0.9f)
                         .height(56.dp),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White)
                 )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(0.9f),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Button(
-                        onClick = { onFetchData() },
+            } else {
+                // Line Number mode - dropdown (auto-searches on selection)
+                if (availableLines.isEmpty()) {
+                    Text(
+                        text = "Please fetch data first to see available lines",
+                        color = Color.Gray,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    MinimalDropdown(
+                        options = availableLines,
+                        selectedIndex = selectedLineIndex.value,
+                        onSelected = { selectedLineIndex.value = it },
                         modifier = Modifier
-                            .width(140.dp)
-                            .height(44.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
-                    ) {
-                        Text("Fetch Data", color = Color.White)
-                    }
+                    )
+                }
+            }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
+            Row(
+                modifier = Modifier.fillMaxWidth(0.9f),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = { onFetchData() },
+                    modifier = Modifier
+                        .width(140.dp)
+                        .height(44.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
+                ) {
+                    Text("Fetch Data", color = Color.White)
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Only show Search button for Garage Number mode
+                if (selected.value == 0) {
                     Button(
-                        onClick = { onSearch(garageInput.value.trim()) },
+                        onClick = {
+                            val searchInput = garageInputValue.value.trim()
+                            onSearch(searchInput, selected.value)
+                        },
                         modifier = Modifier
                             .width(160.dp)
                             .height(44.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4169E1)),
-                        enabled = fetchDone
+                        enabled = fetchDone && garageInputValue.value.isNotBlank()
                     ) {
                         Text("Search", color = Color.White)
                     }
                 }
+            }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (loading) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Color.White)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = status.ifBlank { "Fetching from API" },
+                        color = Color.White
+                    )
+                }
+            }
+
+            if (selected.value == 0 && searchResult.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(12.dp))
-
-                if (loading) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Color.White)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (status.isNotBlank()) status else "Fetching from API",
-                            color = Color.White
+                for (r in searchResult) {
+                    val (mainText, mapUrl) = extractMapUrl(r)
+                    val garageNo = extractGarageNumber(r)
+                    val logoRes = getLogoResourceForGarage(garageNo)
+                    val logoSize = getLogoSizeForGarage(garageNo)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(6.dp)
+                            .clickable {
+                                selectedGarageFromSearch = garageNo
+                                stationsListFromSearch = getStationsForGarage(announcementsJson, garageNo)
+                            },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = painterResource(id = logoRes),
+                            contentDescription = "Bus logo",
+                            modifier = Modifier.size(logoSize.dp)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            mainText,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (mapUrl != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                "Map",
+                                color = Color(0xFF4169E1),
+                                textDecoration = TextDecoration.Underline,
+                                modifier = Modifier
+                                    .clickable { openMapUrl(ctx, mapUrl) }
+                                    .padding(start = 6.dp)
+                            )
+                        }
                     }
                 }
+            }
 
-                    if (searchResult.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Search result:", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        for (r in searchResult) {
-                            val (mainText, mapUrl) = extractMapUrl(r)
-                            val garageNo = extractGarageNumber(r)
-                            val logoRes = getLogoResourceForGarage(garageNo)
-                            val logoSize = getLogoSizeForGarage(garageNo)
-                            val ctx = LocalContext.current
+
+            if (selected.value == 1 && lineGroupResults.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    items(lineGroupResults) { lineGroup ->
+                        lineGroup.buses.forEach { bus ->
+                            val logoRes = getLogoResourceForGarage(bus.garageNo)
+                            val logoSize = getLogoSizeForGarage(bus.garageNo)
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(6.dp),
+                                    .padding(8.dp)
+                                    .clickable {
+                                        selectedGarageFromSearch = bus.garageNo
+                                        stationsListFromSearch = getStationsForGarage(announcementsJson, bus.garageNo)
+                                    },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Image(
@@ -564,19 +901,32 @@ fun Search(
                                     modifier = Modifier.size(logoSize.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    mainText,
-                                    color = Color.White,
+
+                                Column(
                                     modifier = Modifier.weight(1f)
-                                )
-                                if (mapUrl != null) {
+                                ) {
+                                    Text(
+                                        text = "${bus.actualLineNumber.ifBlank { "X" }} ${bus.lineTitle.ifBlank { "X" }}",
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = "Garage: ${bus.garageNo}",
+                                        color = Color.Gray,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+
+                                if (bus.lat.isNotBlank() && bus.lon.isNotBlank()) {
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         "Map",
                                         color = Color(0xFF4169E1),
                                         textDecoration = TextDecoration.Underline,
                                         modifier = Modifier
-                                            .clickable { openMapUrl(ctx, mapUrl) }
+                                            .clickable {
+                                                openMapUrl(ctx, "https://www.google.com/maps?q=${bus.lat},${bus.lon}")
+                                            }
                                             .padding(start = 6.dp)
                                     )
                                 }
@@ -587,6 +937,7 @@ fun Search(
             }
         }
     }
+}
 
 
 @Composable
@@ -638,7 +989,7 @@ fun All(modifier: Modifier = Modifier, announcementsJson: String, status: String
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator(color = Color.White)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = if (status.isNotBlank()) status else "Fetching from API", color = Color.White)
+                    Text(text = status.ifBlank { "Fetching from API" }, color = Color.White)
                 }
             }
 
@@ -678,7 +1029,7 @@ fun All(modifier: Modifier = Modifier, announcementsJson: String, status: String
                                             }
                                     ) {
                                         Text(
-                                            text = "${if (bus.actualLineNumber.isNotBlank()) bus.actualLineNumber else "X"} ${if (bus.lineTitle.isNotBlank()) bus.lineTitle else "X"}",
+                                            text = "${bus.actualLineNumber.ifBlank { "X" }} ${bus.lineTitle.ifBlank { "X" }}",
                                             color = Color.White,
                                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold)
                                         )
@@ -762,6 +1113,60 @@ fun All(modifier: Modifier = Modifier, announcementsJson: String, status: String
         }
     }
 }
+
+@Composable
+fun UpdateStationDataDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update Station Data") },
+        text = { Text("Are you sure you want to fetch the latest station data?") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Yes")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("No")
+            }
+        }
+    )
+}
+
+@Composable
+fun SettingsScreen() {
+    val context = LocalContext.current
+    var showDialog by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Button(
+                onClick = { showDialog = true },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4169E1)),
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text("Update Station Data", color = Color.White)
+            }
+        }
+    }
+
+    if (showDialog) {
+        UpdateStationDataDialog(
+            onDismiss = { showDialog = false },
+            onConfirm = {
+                showDialog = false
+                (context as? MainActivity)?.checkAndUpdateStations()
+            }
+        )
+    }
+}
+
 @Composable
 fun Main(modifier: Modifier = Modifier) {
     val selected = remember { mutableStateOf(0) }
@@ -783,6 +1188,7 @@ fun Main(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val searchResult = remember { mutableStateListOf<String>() }
+    val lineGroupResults = remember { mutableStateListOf<LineGroup>() }
 
     val urlStations = "https://online.nsmart.rs/publicapi/v1/networkextended.php?action=get_cities_extended"
     val urlStationIdsBase = "https://online.nsmart.rs/publicapi/v1/announcement/announcement.php?ibfm=TM00000&station_uids="
@@ -824,7 +1230,7 @@ fun Main(modifier: Modifier = Modifier) {
                         val allStationIds = stationIds.joinToString(separator = ";")
                         status = "Requesting announcements..."
                         val annRes = withContext(Dispatchers.IO) {
-                            val urlAnn = urlStationIdsBase + allStationIds + "&action=get_all_trips"
+                            val urlAnn = "$urlStationIdsBase$allStationIds&action=get_all_trips"
                             httpGetRaw1(urlAnn, headers)
                         }
                         val codeAnn = annRes.first
@@ -904,29 +1310,67 @@ fun Main(modifier: Modifier = Modifier) {
                     },
                     label = { Text("All", color = Color.White) }
                 )
+                NavigationBarItem(
+                    selected = selected.value == 2,
+                    onClick = { selected.value = 2 },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Settings",
+                            tint = Color.White
+                        )
+                    },
+                    label = { Text("Settings", color = Color.White) }
+                )
             }
         }
     ) { innerPadding ->
         val contentModifier = Modifier.padding(innerPadding)
         when (selected.value) {
-            0 -> Search(modifier = contentModifier, loading = loading, fetchDone = fetchDone, announcementsJson = announcementsJson, status = status, searchResult = searchResult, onFetchData = { performFetch() }, onSearch = { garage ->
-                if (announcementsJson.isBlank()) {
-                    scope.launch { snackbarHostState.showSnackbar("No data fetched yet. Please Fetch Data first.") }
-                } else if (garage.isBlank()) {
-                    scope.launch { snackbarHostState.showSnackbar("Enter a garage number to search.") }
-                } else {
-                    val pair = processAnnouncementsJson(announcementsJson, garage)
-                    val results = pair.first
-                    if (results.isEmpty()) {
-                        scope.launch { snackbarHostState.showSnackbar("No matching garage found") }
-                        searchResult.clear()
+            0 -> Search(
+                modifier = contentModifier,
+                loading = loading,
+                fetchDone = fetchDone,
+                announcementsJson = announcementsJson,
+                status = status,
+                searchResult = searchResult,
+                lineGroupResults = lineGroupResults,
+                onFetchData = { performFetch() },
+                onSearch = { input, searchMode ->
+                    if (announcementsJson.isBlank()) {
+                        scope.launch { snackbarHostState.showSnackbar("No data fetched yet. Please Fetch Data first.") }
+                    } else if (input.isBlank()) {
+                        scope.launch { snackbarHostState.showSnackbar("Enter a ${if (searchMode == 0) "garage" else "line"} number to search.") }
                     } else {
-                        searchResult.clear()
-                        searchResult.addAll(results)
+                        if (searchMode == 0) {
+                            // Garage number search
+                            val pair = processAnnouncementsJson(announcementsJson, input)
+                            val results = pair.first
+                            if (results.isEmpty()) {
+                                scope.launch { snackbarHostState.showSnackbar("No matching garage found") }
+                                searchResult.clear()
+                            } else {
+                                searchResult.clear()
+                                searchResult.addAll(results)
+                            }
+                            lineGroupResults.clear()
+                        } else {
+                            // Line number search
+                            val lineGroups = getLineGroups(announcementsJson, input)
+                            if (lineGroups.isEmpty()) {
+                                scope.launch { snackbarHostState.showSnackbar("No buses found for line number $input") }
+                                lineGroupResults.clear()
+                            } else {
+                                lineGroupResults.clear()
+                                lineGroupResults.addAll(lineGroups)
+                            }
+                            searchResult.clear()
+                        }
                     }
                 }
-            })
+            )
             1 -> All(modifier = contentModifier, announcementsJson = announcementsJson, status = status, onFetchData = { performFetch() }, loading = loading)
+            2 -> SettingsScreen()
         }
     }
 }
@@ -938,5 +1382,3 @@ fun MainMenu() {
         Main()
     }
 }
-
-

@@ -15,7 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import android.graphics.Typeface
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.losmi.findmybus.ui.theme.FindMyBusTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,11 +41,17 @@ class SplashActivity : ComponentActivity() {
                         val intent = Intent(this@SplashActivity, MainActivity::class.java)
                         startActivity(intent)
                         finish() // Close splash screen so user can't go back to it
+                    }
+                )
+            }
+        }
     }
 }
 
 @Composable
 fun SplashScreen(onDataFetched: (String) -> Unit) {
+    // Use the same Segoe UI font as in MainActivity
+    val segoe = FontFamily(Typeface.create("Segoe UI", Typeface.NORMAL))
     var statusMessage by remember { mutableStateOf("Initializing...") }
     var errorOccurred by remember { mutableStateOf(false) }
 
@@ -196,6 +205,44 @@ fun SplashScreen(onDataFetched: (String) -> Unit) {
                     Text("Continue", color = Color.White)
                 }
             }
+        }
+
+        // Footer with Lošmi (left) and a full-width blue bar below it
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomStart)
+                .padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Text(
+                text = "Created by",
+                color = Color.White,
+                modifier = Modifier.padding(start = 24.dp),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    fontFamily = segoe,
+                    fontWeight = FontWeight.Normal
+                )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Lošmi Technologies",
+                color = Color.White,
+                modifier = Modifier.padding(start = 24.dp),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    fontFamily = segoe
+                )
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .background(Color(0xFF4169E1))
+            )
         }
     }
 }
