@@ -215,19 +215,9 @@ fun SplashScreen(onDataFetched: (String) -> Unit) {
                 .padding(bottom = 24.dp),
             horizontalAlignment = Alignment.Start
         ) {
-            Text(
-                text = "Created by",
-                color = Color.White,
-                modifier = Modifier.padding(start = 24.dp),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    fontFamily = segoe,
-                    fontWeight = FontWeight.Normal
-                )
-            )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Lošmi Technologies",
+                text = "Lošmi",
                 color = Color.White,
                 modifier = Modifier.padding(start = 24.dp),
                 style = MaterialTheme.typography.bodyLarge.copy(
@@ -252,8 +242,8 @@ fun httpGetRaw(urlStr: String, headers: Map<String, String> = emptyMap()): Pair<
     val conn = url.openConnection() as HttpURLConnection
     try {
         conn.requestMethod = "GET"
-        conn.connectTimeout = 40000 // Increased timeout
-        conn.readTimeout = 40000 // Increased timeout
+        conn.connectTimeout = 60000 // Increased timeout
+        conn.readTimeout = 60000 // Increased timeout
         conn.setRequestProperty("Connection", "close")
 
         // Set DNS cache to a reasonable time
