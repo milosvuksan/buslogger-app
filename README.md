@@ -1,4 +1,4 @@
-## FindMyBus Android app
+## Find My Bus Android app
 
 I built this app as a way to automate and make my bus journaling easier. 
 
