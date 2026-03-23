@@ -27,12 +27,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
 import com.losmi.findmybus.data.PreferencesRepository
+import com.losmi.findmybus.model.BusFilterState
 import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.ui.components.BusFilterBottomSheet
+import com.losmi.findmybus.util.getLineGroups
 import com.losmi.findmybus.util.getLogoResourceForGarage
 import com.losmi.findmybus.util.getLogoSizeForGarage
 
 @Composable
-fun JournalScreen(modifier: Modifier = Modifier) {
+fun JournalScreen(modifier: Modifier = Modifier, announcementsJson: String = "") {
     val context = LocalContext.current
     val repo = remember { PreferencesRepository(context) }
     val sharedPreferences = remember { PreferenceManager.getDefaultSharedPreferences(context) }
@@ -59,6 +62,29 @@ fun JournalScreen(modifier: Modifier = Modifier) {
     var newJournalName by remember { mutableStateOf("") }
     var showEditEntryDialog by remember { mutableStateOf(false) }
     var entryToEdit by remember { mutableStateOf<JournalEntry?>(null) }
+
+    var journalFilterState by remember { mutableStateOf(BusFilterState()) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+
+    val availableLines = remember(announcementsJson) {
+        if (announcementsJson.isNotBlank()) {
+            getLineGroups(announcementsJson, null).map { it.actualLineNumber to it.lineTitle }
+        } else emptyList()
+    }
+
+    val availableModels = remember(journals) {
+        journals.flatMap { j -> j.entries.map { it.busModel } }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+    }
+
+    val availableSizes = remember(journals) {
+        journals.flatMap { j -> j.entries.map { it.busSize } }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+    }
 
     val segoe = FontFamily(Typeface.create("Segoe UI", Typeface.NORMAL))
 
@@ -151,12 +177,46 @@ fun JournalScreen(modifier: Modifier = Modifier) {
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Button(
+                        onClick = { showFilterSheet = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (journalFilterState.activeFilterCount > 0) Color(0xFFF39C12) else Color(0xFF4169E1)
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (journalFilterState.activeFilterCount > 0)
+                                "Filters (${journalFilterState.activeFilterCount})"
+                            else "Filter Entries",
+                            color = Color.White
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(16.dp))
 
                     if (selectedJournal.entries.isEmpty()) {
                         Text("No entries in this journal", color = Color.Gray)
                     } else {
-                        val groupedEntries = selectedJournal.entries
+                        val filteredEntries = selectedJournal.entries.filter { entry ->
+                            val query = journalFilterState.searchQuery.trim().lowercase()
+                            val matchesSearch = query.isBlank() ||
+                                    entry.garageNumber.lowercase().contains(query) ||
+                                    entry.lineNumber.lowercase().contains(query) ||
+                                    entry.lineTitle.lowercase().contains(query) ||
+                                    entry.busModel.lowercase().contains(query)
+                            val matchesLine = journalFilterState.selectedLines.isEmpty() ||
+                                    entry.lineNumber in journalFilterState.selectedLines
+                            val matchesModel = journalFilterState.selectedModels.isEmpty() ||
+                                    entry.busModel in journalFilterState.selectedModels
+                            val matchesSize = journalFilterState.selectedSizes.isEmpty() ||
+                                    entry.busSize in journalFilterState.selectedSizes
+                            matchesSearch && matchesLine && matchesModel && matchesSize
+                        }
+
+                        val groupedEntries = filteredEntries
                             .groupBy { it.garageNumber }
                             .mapValues { entries -> entries.value.sortedBy { it.dateOfSighting } }
                             .toList()
@@ -350,6 +410,24 @@ fun JournalScreen(modifier: Modifier = Modifier) {
                 showEditEntryDialog = false; entryToEdit = null
                 Toast.makeText(context, "Entry deleted", Toast.LENGTH_SHORT).show()
             }
+        )
+    }
+
+    if (showFilterSheet) {
+        BusFilterBottomSheet(
+            filterState = journalFilterState,
+            onFilterChange = { journalFilterState = it },
+            onDismiss = { showFilterSheet = false },
+            availableLines = availableLines,
+            journals = emptyList(),
+            showProximity = false,
+            showLoggedFilter = false,
+            showJournalExclusion = false,
+            showLineFilter = true,
+            showModelFilter = true,
+            showSizeFilter = true,
+            availableModels = availableModels,
+            availableSizes = availableSizes
         )
     }
 }

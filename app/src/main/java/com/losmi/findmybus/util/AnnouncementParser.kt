@@ -6,9 +6,6 @@ import com.losmi.findmybus.model.StationInfo
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Parses the announcements JSON into a flat list of [BusInfo] (one per unique garage number).
- */
 fun getAllBusesInfo(announcementsJson: String): List<BusInfo> {
     val busMap = mutableMapOf<String, BusInfo>()
     try {
@@ -33,9 +30,6 @@ fun getAllBusesInfo(announcementsJson: String): List<BusInfo> {
     return busMap.values.sortedBy { it.garageNo.toIntOrNull() ?: Int.MAX_VALUE }
 }
 
-/**
- * Groups buses by line number, optionally filtering for a specific line.
- */
 fun getLineGroups(announcementsJson: String, filterLineNumber: String? = null): List<LineGroup> {
     val allBuses = getAllBusesInfo(announcementsJson)
     val groupMap = mutableMapOf<String, MutableList<BusInfo>>()
@@ -52,12 +46,12 @@ fun getLineGroups(announcementsJson: String, filterLineNumber: String? = null): 
             lineTitle = buses.firstOrNull { it.lineTitle.isNotBlank() }?.lineTitle ?: "Unknown",
             buses = buses.sortedBy { it.garageNo.toIntOrNull() ?: Int.MAX_VALUE }
         )
-    }.sortedWith(compareBy({ it.actualLineNumber.toIntOrNull() ?: Int.MAX_VALUE }, { it.actualLineNumber }))
+    }.sortedWith(compareBy(
+        { it.actualLineNumber.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: Int.MAX_VALUE },
+        { it.actualLineNumber }
+    ))
 }
 
-/**
- * Retrieves station info for a specific garage number from the announcements JSON.
- */
 fun getStationsForGarage(announcementsJson: String, garageNo: String): List<StationInfo> {
     val stationsMap = mutableMapOf<String, StationInfo>()
     try {
@@ -82,9 +76,6 @@ fun getStationsForGarage(announcementsJson: String, garageNo: String): List<Stat
     return stationsMap.values.sortedBy { it.stationsBetween }
 }
 
-/**
- * Processes announcements JSON into display strings and garage numbers.
- */
 fun processAnnouncementsJson(
     announcementsJson: String,
     filterGarage: String? = null
@@ -108,7 +99,7 @@ fun processAnnouncementsJson(
             val (lat, lon) = extractCoordinates(item)
 
             val mapPart = if (lat.isNotBlank() && lon.isNotBlank()) {
-                " | Map: https://www.google.com/maps?q=${lat},${lon}"
+                " | Map: ${lat},${lon}"
             } else ""
 
             val display = "${actualLineNumber.ifBlank { "X" }} ${lineTitle.ifBlank { "X" }} | Garage: ${garageNo.ifBlank { "X" }} | $mapPart"
@@ -128,7 +119,6 @@ fun processAnnouncementsJson(
     return Pair(displays, garageNumbers)
 }
 
-// ── Private helpers ──
 
 private fun flattenStations(root: JSONObject): List<JSONObject> {
     val result = mutableListOf<JSONObject>()

@@ -15,7 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,13 +26,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.data.PreferencesRepository
-import com.losmi.findmybus.model.LineGroup
+import com.losmi.findmybus.model.BusFilterState
 import com.losmi.findmybus.network.ApiService
 import com.losmi.findmybus.network.httpGet
 import com.losmi.findmybus.ui.screens.*
 import com.losmi.findmybus.ui.theme.FindMyBusTheme
-import com.losmi.findmybus.util.getLineGroups
-import com.losmi.findmybus.util.processAnnouncementsJson
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.net.SocketTimeoutException
@@ -81,6 +79,10 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var showApiLoadedNotification by remember { mutableStateOf(false) }
     var apiNotificationMessage by remember { mutableStateOf("") }
 
+    var mapFocusLat by remember { mutableStateOf<Double?>(null) }
+    var mapFocusLon by remember { mutableStateOf<Double?>(null) }
+    var mapFocusGarageNo by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(Unit) {
         val cachedData = DataCache.announcementsJson
         if (!cachedData.isNullOrBlank()) {
@@ -94,8 +96,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val searchResult = remember { mutableStateListOf<String>() }
-    val lineGroupResults = remember { mutableStateListOf<LineGroup>() }
+
+    var busFilterState by remember { mutableStateOf(BusFilterState()) }
 
     val urlStations = "https://online.nsmart.rs/publicapi/v1/networkextended.php?action=get_cities_extended"
     val urlStationIdsBase = "https://online.nsmart.rs/publicapi/v1/announcement/announcement.php?ibfm=TM00000&station_uids="
@@ -107,7 +109,6 @@ fun MainScreen(modifier: Modifier = Modifier) {
         fetchDone = false
         announcementsJson = ""
         status = "Request in Progress..."
-        searchResult.clear()
 
         scope.launch {
             try {
@@ -180,26 +181,26 @@ fun MainScreen(modifier: Modifier = Modifier) {
             NavigationBar(containerColor = Color(0xFF0F0F1A)) {
                 NavigationBarItem(
                     selected = selected.value == 0, onClick = { selected.value = 0 },
-                    icon = { Icon(Icons.Filled.Search, "Search", tint = Color.White) },
-                    label = { Text("Search", color = Color.White) }
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, "Buses", tint = Color.White) },
+                    label = { Text("Buses", color = Color.White) }
+                )
+                NavigationBarItem(
+                    selected = selected.value == 4, onClick = { selected.value = 4 },
+                    icon = { Icon(Icons.Filled.Place, "Map", tint = Color.White) },
+                    label = { Text("Map", color = Color.White) }
                 )
                 NavigationBarItem(
                     selected = selected.value == 1, onClick = { selected.value = 1 },
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, "All", tint = Color.White) },
-                    label = { Text("All", color = Color.White) }
-                )
-                NavigationBarItem(
-                    selected = selected.value == 2, onClick = { selected.value = 2 },
                     icon = { Icon(Icons.Filled.Add, "Journal", tint = Color.White) },
                     label = { Text("Journal", color = Color.White) }
                 )
                 NavigationBarItem(
-                    selected = selected.value == 3, onClick = { selected.value = 3 },
+                    selected = selected.value == 2, onClick = { selected.value = 2 },
                     icon = { Icon(Icons.Filled.Info, "Statistics", tint = Color.White) },
                     label = { Text("Stats", color = Color.White) }
                 )
                 NavigationBarItem(
-                    selected = selected.value == 4, onClick = { selected.value = 4 },
+                    selected = selected.value == 3, onClick = { selected.value = 3 },
                     icon = { Icon(Icons.Filled.Settings, "Settings", tint = Color.White) },
                     label = { Text("Settings", color = Color.White) }
                 )
@@ -208,46 +209,42 @@ fun MainScreen(modifier: Modifier = Modifier) {
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             val contentModifier = Modifier.padding(innerPadding)
+            val onNavigateToMap: (Double, Double, String?) -> Unit = { lat, lon, garageNo ->
+                mapFocusLat = lat
+                mapFocusLon = lon
+                mapFocusGarageNo = garageNo
+                selected.value = 4
+            }
             when (selected.value) {
-                0 -> SearchScreen(
+                0 -> BusesScreen(
                     modifier = contentModifier,
-                    loading = loading,
-                    fetchDone = fetchDone,
                     announcementsJson = announcementsJson,
                     status = status,
-                    searchResult = searchResult,
-                    lineGroupResults = lineGroupResults,
                     onFetchData = { performFetch() },
-                    onSearch = { input, searchMode ->
-                        if (announcementsJson.isBlank()) {
-                            scope.launch { snackbarHostState.showSnackbar("No data fetched yet. Please Fetch Data first.") }
-                        } else if (input.isBlank()) {
-                            scope.launch { snackbarHostState.showSnackbar("Enter a ${if (searchMode == 0) "garage" else "line"} number to search.") }
-                        } else {
-                            if (searchMode == 0) {
-                                val pair = processAnnouncementsJson(announcementsJson, input)
-                                searchResult.clear()
-                                searchResult.addAll(pair.first)
-                                lineGroupResults.clear()
-                            } else {
-                                val lineGroups = getLineGroups(announcementsJson, input)
-                                if (lineGroups.isEmpty()) {
-                                    scope.launch { snackbarHostState.showSnackbar("No buses found for line number $input") }
-                                }
-                                lineGroupResults.clear()
-                                lineGroupResults.addAll(lineGroups)
-                                searchResult.clear()
-                            }
-                        }
-                    }
+                    loading = loading,
+                    filterState = busFilterState,
+                    onFilterChange = { busFilterState = it },
+                    onNavigateToMap = onNavigateToMap
                 )
-                1 -> AllBusesScreen(modifier = contentModifier, announcementsJson = announcementsJson, status = status, onFetchData = { performFetch() }, loading = loading)
-                2 -> JournalScreen(modifier = contentModifier)
-                3 -> StatisticsScreen(modifier = contentModifier)
-                4 -> SettingsScreen(modifier = contentModifier)
+                1 -> JournalScreen(modifier = contentModifier, announcementsJson = announcementsJson)
+                2 -> StatisticsScreen(modifier = contentModifier)
+                3 -> SettingsScreen(modifier = contentModifier)
+                4 -> MapScreen(
+                    modifier = contentModifier,
+                    announcementsJson = announcementsJson,
+                    focusLat = mapFocusLat,
+                    focusLon = mapFocusLon,
+                    focusGarageNo = mapFocusGarageNo,
+                    onFocusConsumed = {
+                        mapFocusLat = null
+                        mapFocusLon = null
+                        mapFocusGarageNo = null
+                    },
+                    filterState = busFilterState,
+                    onFilterChange = { busFilterState = it }
+                )
             }
 
-            // API loaded notification banner
             AnimatedVisibility(
                 visible = showApiLoadedNotification,
                 enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),

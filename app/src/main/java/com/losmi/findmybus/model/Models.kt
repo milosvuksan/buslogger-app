@@ -54,3 +54,30 @@ data class StatData(
     val color: Color
 )
 
+enum class LoggedFilter { ALL, LOGGED, UNLOGGED }
+
+data class BusFilterState(
+    val searchQuery: String = "",
+    val selectedLines: Set<String> = emptySet(),
+    val loggedFilter: LoggedFilter = LoggedFilter.ALL,
+    val proximityEnabled: Boolean = false,
+    val proximityRadiusKm: Float = 2f,
+    val excludeJournalIds: Set<String> = emptySet(),
+    val excludeAllJournals: Boolean = false,
+    val selectedModels: Set<String> = emptySet(),
+    val selectedSizes: Set<String> = emptySet()
+) {
+    val activeFilterCount: Int
+        get() {
+            var count = 0
+            if (searchQuery.isNotBlank()) count++
+            if (selectedLines.isNotEmpty()) count++
+            if (loggedFilter != LoggedFilter.ALL) count++
+            if (proximityEnabled) count++
+            if (excludeJournalIds.isNotEmpty() || excludeAllJournals) count++
+            if (selectedModels.isNotEmpty()) count++
+            if (selectedSizes.isNotEmpty()) count++
+            return count
+        }
+}
+

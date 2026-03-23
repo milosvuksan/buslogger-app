@@ -78,8 +78,8 @@ fun AddEntryDialog(
             garageNumber = garageNumber, lineNumber = lineNumber, lineTitle = lineTitle,
             busModel = busModel, busSize = busSize, dateOfSighting = dateOfSighting
         )
-        val lineExists = lineOptions.any { it.number == lineNumber && it.title == lineTitle }
-        val isCustomLine = lineNumber.isNotBlank() && lineTitle.isNotBlank() && !lineExists
+        val lineExists = lineOptions.any { it.number.trim().equals(lineNumber.trim(), ignoreCase = true) }
+        val isCustomLine = lineNumber.isNotBlank() && !lineExists
         val modelExists = busModelOptions.contains(busModel)
         val isCustomModel = busModel.isNotBlank() && !modelExists
 

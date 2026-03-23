@@ -1,6 +1,7 @@
 package com.losmi.findmybus.ui.screens
 
 import android.graphics.Typeface
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
@@ -29,7 +31,6 @@ import androidx.preference.PreferenceManager
 import androidx.core.content.edit
 import com.losmi.findmybus.data.PreferencesRepository
 import com.losmi.findmybus.model.LineOption
-import org.json.JSONObject
 
 @Composable
 fun SettingsScreen(modifier: Modifier = Modifier) {
@@ -53,22 +54,21 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
     val lineOptions = remember { mutableStateOf(repo.loadLineOptions()) }
     val busModels = remember { mutableStateOf(repo.loadBusModels()) }
-    val defaultLineOptions = remember { mutableStateOf<List<LineOption>>(emptyList()) }
-    val defaultBusModels = remember { mutableStateOf<List<String>>(emptyList()) }
-
-    LaunchedEffect(Unit) {
-        defaultLineOptions.value = repo.loadDefaultLineOptions()
-        defaultBusModels.value = repo.loadDefaultBusModels()
-    }
+    val defaultLineOptions = remember { mutableStateOf(repo.loadDefaultLineOptions()) }
+    val defaultBusModels = remember { mutableStateOf(repo.loadDefaultBusModels()) }
 
     val customLines = lineOptions.value.filter { line ->
         defaultLineOptions.value.none { it.number == line.number && it.title == line.title }
     }
     val customModels = busModels.value.filter { model -> !defaultBusModels.value.contains(model) }
 
-    val uriHandler = LocalUriHandler.current
+    var newLineNumber by remember { mutableStateOf("") }
+    var newLineTitle by remember { mutableStateOf("") }
+    var newBusModel by remember { mutableStateOf("") }
+    var showAddLineDialog by remember { mutableStateOf(false) }
+    var showAddModelDialog by remember { mutableStateOf(false) }
 
-    // Footer height reserve so scroll content doesn't hide behind it
+    val uriHandler = LocalUriHandler.current
     val footerHeight = 48.dp
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -88,7 +88,6 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Default Journal
             Text("Default Journal", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -118,8 +117,16 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            Text("Custom Lines", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
-            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Custom Lines", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
+                IconButton(onClick = { showAddLineDialog = true }) {
+                    Icon(Icons.Filled.Add, "Add Custom Line", tint = Color(0xFF4169E1))
+                }
+            }
 
             if (customLines.isEmpty()) {
                 Text("No custom lines added", color = Color.Gray, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = segoe))
@@ -147,8 +154,16 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            Text("Custom Bus Models", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
-            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Custom Bus Models", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
+                IconButton(onClick = { showAddModelDialog = true }) {
+                    Icon(Icons.Filled.Add, "Add Custom Bus Model", tint = Color(0xFF4169E1))
+                }
+            }
 
             if (customModels.isEmpty()) {
                 Text("No custom bus models added", color = Color.Gray, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = segoe))
@@ -191,7 +206,6 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // Footer pinned just above the nav bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -222,7 +236,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "v1.1.0",
+                        text = "v2.0.0",
                         color = Color.Gray,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = segoe)
                     )
@@ -245,5 +259,92 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+
+    if (showAddLineDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddLineDialog = false; newLineNumber = ""; newLineTitle = "" },
+            title = { Text("Add Custom Line") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newLineNumber,
+                        onValueChange = { newLineNumber = it },
+                        label = { Text("Line Number") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = newLineTitle,
+                        onValueChange = { newLineTitle = it },
+                        label = { Text("Line Title") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val num = newLineNumber.trim()
+                    val title = newLineTitle.trim()
+                    if (num.isBlank() || title.isBlank()) {
+                        Toast.makeText(context, "Both number and title are required", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    if (lineOptions.value.any { it.number.equals(num, ignoreCase = true) && it.title.equals(title, ignoreCase = true) }) {
+                        Toast.makeText(context, "This line already exists", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    val updated = lineOptions.value + LineOption(num, title)
+                    repo.saveLineOptions(updated)
+                    lineOptions.value = updated
+                    newLineNumber = ""
+                    newLineTitle = ""
+                    showAddLineDialog = false
+                    Toast.makeText(context, "Line added", Toast.LENGTH_SHORT).show()
+                }) { Text("Add") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddLineDialog = false; newLineNumber = ""; newLineTitle = "" }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showAddModelDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddModelDialog = false; newBusModel = "" },
+            title = { Text("Add Custom Bus Model") },
+            text = {
+                OutlinedTextField(
+                    value = newBusModel,
+                    onValueChange = { newBusModel = it },
+                    label = { Text("Model Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val model = newBusModel.trim()
+                    if (model.isBlank()) {
+                        Toast.makeText(context, "Model name is required", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    if (busModels.value.any { it.equals(model, ignoreCase = true) }) {
+                        Toast.makeText(context, "This bus model already exists", Toast.LENGTH_SHORT).show()
+                        return@TextButton
+                    }
+                    val updated = busModels.value + model
+                    repo.saveBusModels(updated)
+                    busModels.value = updated
+                    newBusModel = ""
+                    showAddModelDialog = false
+                    Toast.makeText(context, "Bus model added", Toast.LENGTH_SHORT).show()
+                }) { Text("Add") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddModelDialog = false; newBusModel = "" }) { Text("Cancel") }
+            }
+        )
     }
 }
