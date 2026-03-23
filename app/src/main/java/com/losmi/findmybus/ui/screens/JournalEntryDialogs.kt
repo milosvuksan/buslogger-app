@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.data.PreferencesRepository
 import com.losmi.findmybus.model.JournalEntry
-import com.losmi.findmybus.model.LineOption
 import com.losmi.findmybus.util.sanitizeGarageNumber
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -45,11 +44,7 @@ fun AddEntryDialog(
     val lineOptions = remember { repo.loadLineOptions() }
     val busModelOptions = remember { repo.loadBusModels() }
 
-    var showSaveLinePrompt by remember { mutableStateOf(false) }
-    var showSaveBusModelPrompt by remember { mutableStateOf(false) }
-    var pendingLineOption by remember { mutableStateOf<LineOption?>(null) }
-    var pendingBusModel by remember { mutableStateOf<String?>(null) }
-    var pendingEntry by remember { mutableStateOf<JournalEntry?>(null) }
+
 
     fun findExistingEntry(garageNo: String): JournalEntry? {
         if (garageNo.isBlank()) return null
@@ -78,30 +73,7 @@ fun AddEntryDialog(
             garageNumber = garageNumber, lineNumber = lineNumber, lineTitle = lineTitle,
             busModel = busModel, busSize = busSize, dateOfSighting = dateOfSighting
         )
-        val lineExists = lineOptions.any { it.number.trim().equals(lineNumber.trim(), ignoreCase = true) }
-        val isCustomLine = lineNumber.isNotBlank() && !lineExists
-        val modelExists = busModelOptions.contains(busModel)
-        val isCustomModel = busModel.isNotBlank() && !modelExists
-
-        when {
-            isCustomLine -> { pendingLineOption = LineOption(lineNumber, lineTitle); pendingEntry = newEntry; showSaveLinePrompt = true }
-            isCustomModel -> { pendingBusModel = busModel; pendingEntry = newEntry; showSaveBusModelPrompt = true }
-            else -> onConfirm(newEntry)
-        }
-    }
-
-    fun proceedAfterLinePrompt() {
-        val entry = pendingEntry ?: return
-        val modelExists = busModelOptions.contains(entry.busModel)
-        val isCustomModel = entry.busModel.isNotBlank() && !modelExists
-        if (isCustomModel) {
-            pendingBusModel = entry.busModel
-            showSaveBusModelPrompt = true
-        } else {
-            onConfirm(entry)
-            pendingEntry = null
-        }
-        pendingLineOption = null
+        onConfirm(newEntry)
     }
 
     AlertDialog(
@@ -116,7 +88,7 @@ fun AddEntryDialog(
                     modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) performAutofill() },
                     singleLine = true
                 )
-                DropdownFieldWithCustom(value = lineNumber, onValueChange = { lineNumber = it }, label = "Line Number (optional)", options = lineOptions.map { "${it.number} - ${it.title}" },
+                DropdownFieldWithCustom(value = lineNumber, onValueChange = { lineNumber = it }, label = "Line Number", options = lineOptions.map { "${it.number} - ${it.title}" },
                     onOptionSelected = { idx -> lineNumber = lineOptions[idx].number; lineTitle = lineOptions[idx].title })
                 DropdownFieldWithCustom(value = lineTitle, onValueChange = { lineTitle = it }, label = "Line Title", options = lineOptions.map { "${it.number} - ${it.title}" },
                     onOptionSelected = { idx -> lineNumber = lineOptions[idx].number; lineTitle = lineOptions[idx].title })
@@ -140,39 +112,6 @@ fun AddEntryDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 
-    if (showSaveLinePrompt && pendingLineOption != null && pendingEntry != null) {
-        AlertDialog(
-            onDismissRequest = { showSaveLinePrompt = false; proceedAfterLinePrompt() },
-            title = { Text("Save Line Option?") },
-            text = { Text("Do you want to save '${pendingLineOption!!.number} - ${pendingLineOption!!.title}' to the line options list for future use?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val updated = lineOptions.toMutableList().apply { add(pendingLineOption!!) }
-                    repo.saveLineOptions(updated)
-                    showSaveLinePrompt = false; proceedAfterLinePrompt()
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showSaveLinePrompt = false; proceedAfterLinePrompt() }) { Text("Don't Save") } }
-        )
-    }
-
-    if (showSaveBusModelPrompt && pendingBusModel != null && pendingEntry != null) {
-        AlertDialog(
-            onDismissRequest = { showSaveBusModelPrompt = false; onConfirm(pendingEntry!!); pendingEntry = null; pendingBusModel = null },
-            title = { Text("Save Bus Model?") },
-            text = { Text("Do you want to save '$pendingBusModel' to the bus models list for future use?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val updated = busModelOptions.toMutableList().apply { add(pendingBusModel!!) }
-                    repo.saveBusModels(updated)
-                    showSaveBusModelPrompt = false; onConfirm(pendingEntry!!); pendingEntry = null; pendingBusModel = null
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSaveBusModelPrompt = false; onConfirm(pendingEntry!!); pendingEntry = null; pendingBusModel = null }) { Text("Don't Save") }
-            }
-        )
-    }
 }
 
 @Composable
