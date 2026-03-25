@@ -83,16 +83,17 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var mapFocusLon by remember { mutableStateOf<Double?>(null) }
     var mapFocusGarageNo by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        val cachedData = DataCache.announcementsJson
-        if (!cachedData.isNullOrBlank()) {
-            announcementsJson = cachedData
-            fetchDone = true
-            status = "Data loaded from cache"
-        } else if (DataCache.isApiLoading) {
-            status = "Request in Progress..."
-        }
-    }
+    // Auto-loading disabled - user must click "Fetch Data" button
+    // LaunchedEffect(Unit) {
+    //     val cachedData = DataCache.announcementsJson
+    //     if (!cachedData.isNullOrBlank()) {
+    //         announcementsJson = cachedData
+    //         fetchDone = true
+    //         status = "Data loaded from cache"
+    //     } else if (DataCache.isApiLoading) {
+    //         status = "Request in Progress..."
+    //     }
+    // }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -167,11 +168,12 @@ fun MainScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (DataCache.isApiLoading && announcementsJson.isBlank()) {
-            performFetch(showNotification = true, forceStart = true)
-        }
-    }
+    // Auto-fetch disabled - user must manually click "Fetch Data" button
+    // LaunchedEffect(Unit) {
+    //     if (DataCache.isApiLoading && announcementsJson.isBlank()) {
+    //         performFetch(showNotification = true, forceStart = true)
+    //     }
+    // }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

@@ -133,6 +133,10 @@ fun BusesScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
+                DisclaimerCard(modifier = Modifier.padding(horizontal = 20.dp))
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 OutlinedTextField(
                     value = filterState.searchQuery,
                     onValueChange = { onFilterChange(filterState.copy(searchQuery = it)) },
@@ -484,3 +488,89 @@ private fun getLastLocation(context: android.content.Context, onLocation: (Doubl
         }
     }
 }
+
+@Composable
+fun DisclaimerCard(modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A2E)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "Disclaimer",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White
+                )
+            }
+
+            Text(
+                text = "This project is an independent, non-commercial open-source initiative developed for educational and research purposes only.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFCCCCCC)
+            )
+
+            DisclaimerBullet(
+                title = "No Affiliation:",
+                content = "Not affiliated with JGSP Novi Sad, NSMART, BusLogic, or any of their affiliates."
+            )
+
+            DisclaimerBullet(
+                title = "Data Ownership:",
+                content = "All trademarks, service marks, and transit data remain the property of their respective owners."
+            )
+
+            DisclaimerBullet(
+                title = "Use at Your Own Risk:",
+                content = "This software is provided \"as is,\" without warranty of any kind."
+            )
+
+            DisclaimerBullet(
+                title = "Compliance:",
+                content = "Users are encouraged to respect the official Terms of Service of the transit provider."
+            )
+        }
+    }
+}
+
+@Composable
+fun DisclaimerBullet(title: String, content: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "•",
+            color = Color(0xFF4169E1),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                color = Color(0xFF4169E1)
+            )
+            Text(
+                text = content,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFFAAAAAA),
+                lineHeight = MaterialTheme.typography.bodySmall.lineHeight
+            )
+        }
+    }
+}
+
