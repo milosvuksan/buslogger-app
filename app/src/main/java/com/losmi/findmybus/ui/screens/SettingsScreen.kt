@@ -236,7 +236,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "v2.0.0",
+                        text = "v2.0.1",
                         color = Color.Gray,
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = segoe)
                     )
