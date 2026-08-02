@@ -24,3 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "FindMyBus"
 include(":app")
+include(":shared")

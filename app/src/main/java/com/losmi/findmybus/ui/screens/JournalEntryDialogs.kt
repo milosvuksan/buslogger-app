@@ -38,9 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.data.PreferencesRepository
 import com.losmi.findmybus.model.JournalEntry
 import com.losmi.findmybus.util.sanitizeGarageNumber
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.losmi.findmybus.platform.currentDateIsoString
 
 private val DialogPanel = Color(0xFF11243A)
 private val DialogPanelSoft = Color(0xFF17304B)
@@ -64,7 +62,7 @@ fun AddEntryDialog(
     var lineTitle by remember { mutableStateOf(prefillLineTitle) }
     var busModel by remember { mutableStateOf("") }
     var busSize by remember { mutableStateOf("") }
-    val currentDate = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+    val currentDate = remember { currentDateIsoString() }
     var dateOfSighting by remember { mutableStateOf(currentDate) }
 
     val busSizeExpanded = remember { mutableStateOf(false) }

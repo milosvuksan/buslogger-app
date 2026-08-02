@@ -1,6 +1,5 @@
 package com.losmi.findmybus.ui.screens
 
-import android.graphics.Typeface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,39 +36,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.data.PreferencesRepository
+import com.losmi.findmybus.model.InsightPoint
+import com.losmi.findmybus.model.InsightsSummary
 import com.losmi.findmybus.model.Journal
-import com.losmi.findmybus.model.JournalEntry
 import com.losmi.findmybus.model.StatData
 import com.losmi.findmybus.ui.components.BarChart
 import com.losmi.findmybus.ui.components.HorizontalBarChart
 import com.losmi.findmybus.ui.components.PieChart
 import com.losmi.findmybus.ui.components.StatCard
-import com.losmi.findmybus.util.getBusModelFromGarage
-import com.losmi.findmybus.util.getGarageRange
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.DateTimeParseException
-import java.time.format.TextStyle
-import java.time.temporal.ChronoUnit
-import java.util.Locale
+import com.losmi.findmybus.util.buildInsightsSummary
 
 private val InsightBg = Color(0xFF08111F)
 private val InsightPanel = Color(0xFF11243A)
 private val InsightAccent = Color(0xFFFF8A3D)
 private val InsightTextDim = Color(0xFFA7B6C9)
+private val InsightChartColors = listOf(
+    Color(0xFFFF8A3D), Color(0xFF5ED6A7), Color(0xFF78B4FF), Color(0xFFE3C46C),
+    Color(0xFFEE7D8A), Color(0xFF9F86FF), Color(0xFF32C5D2), Color(0xFFFFB067)
+)
 
 @Composable
 fun StatisticsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val repo = remember { PreferencesRepository(context) }
     val journals = remember { repo.loadJournals() }
-    val segoe = FontFamily(Typeface.create("Segoe UI", Typeface.NORMAL))
+    val segoe = FontFamily.SansSerif
     val scrollState = rememberScrollState()
-    val chartColors = listOf(
-        Color(0xFFFF8A3D), Color(0xFF5ED6A7), Color(0xFF78B4FF), Color(0xFFE3C46C),
-        Color(0xFFEE7D8A), Color(0xFF9F86FF), Color(0xFF32C5D2), Color(0xFFFFB067)
-    )
 
     var selectedJournalIndex by remember { mutableStateOf(if (journals.isNotEmpty()) -1 else null) }
 
@@ -107,8 +99,7 @@ fun StatisticsScreen(modifier: Modifier = Modifier) {
 
             JournalInsightsContent(
                 journals = journals,
-                selectedJournalIndex = selectedJournalIndex,
-                chartColors = chartColors
+                selectedJournalIndex = selectedJournalIndex
             )
         }
     }
@@ -166,8 +157,7 @@ private fun InsightJournalPicker(
 @Composable
 private fun JournalInsightsContent(
     journals: List<Journal>,
-    selectedJournalIndex: Int?,
-    chartColors: List<Color>
+    selectedJournalIndex: Int?
 ) {
     if (journals.isEmpty()) {
         EmptyInsights("No journals available", "Create a journal and log a few sightings to unlock logger statistics.")
@@ -212,9 +202,9 @@ private fun JournalInsightsContent(
     Spacer(modifier = Modifier.height(20.dp))
 
     val sizeData = listOf(
-        StatData("Single", summary.singleBuses, chartColors[0]),
-        StatData("Double", summary.doubleBuses, chartColors[1]),
-        StatData("Unknown", (summary.totalLogs - summary.singleBuses - summary.doubleBuses).coerceAtLeast(0), chartColors[2])
+        StatData("Single", summary.singleBuses, InsightChartColors[0]),
+        StatData("Double", summary.doubleBuses, InsightChartColors[1]),
+        StatData("Unknown", (summary.totalLogs - summary.singleBuses - summary.doubleBuses).coerceAtLeast(0), InsightChartColors[2])
     ).filter { it.value > 0 }
     PieChart(data = sizeData, title = "Bus size mix")
 
@@ -222,7 +212,7 @@ private fun JournalInsightsContent(
 
     if (summary.topLines.isNotEmpty()) {
         HorizontalBarChart(
-            data = summary.topLines.mapIndexed { index, pair -> StatData(pair.first, pair.second, chartColors[index % chartColors.size]) },
+            data = chartData(summary.topLines),
             title = "Most logged routes"
         )
         Spacer(modifier = Modifier.height(20.dp))
@@ -230,7 +220,7 @@ private fun JournalInsightsContent(
 
     if (summary.topModels.isNotEmpty()) {
         HorizontalBarChart(
-            data = summary.topModels.mapIndexed { index, pair -> StatData(pair.first, pair.second, chartColors[index % chartColors.size]) },
+            data = chartData(summary.topModels),
             title = "Most logged models"
         )
         Spacer(modifier = Modifier.height(20.dp))
@@ -238,20 +228,20 @@ private fun JournalInsightsContent(
 
     if (summary.garageRanges.isNotEmpty()) {
         BarChart(
-            data = summary.garageRanges.mapIndexed { index, pair -> StatData(pair.first, pair.second, chartColors[index % chartColors.size]) },
+            data = chartData(summary.garageRanges),
             title = "Garage number ranges"
         )
         Spacer(modifier = Modifier.height(20.dp))
     }
 
     if (summary.weekdayActivity.any { it.value > 0 }) {
-        BarChart(data = summary.weekdayActivity, title = "Activity by weekday")
+        BarChart(data = chartData(summary.weekdayActivity), title = "Activity by weekday")
         Spacer(modifier = Modifier.height(20.dp))
     }
 
     if (summary.monthlyActivity.isNotEmpty()) {
         HorizontalBarChart(
-            data = summary.monthlyActivity.mapIndexed { index, pair -> StatData(pair.first, pair.second, chartColors[index % chartColors.size]) },
+            data = chartData(summary.monthlyActivity),
             title = "Monthly cadence"
         )
         Spacer(modifier = Modifier.height(20.dp))
@@ -280,126 +270,5 @@ private fun InsightLine(label: String, value: String, note: String) {
     }
 }
 
-private data class InsightsSummary(
-    val totalLogs: Int,
-    val uniqueBuses: Int,
-    val currentStreak: Int,
-    val repeatRatePercent: Int,
-    val singleBuses: Int,
-    val doubleBuses: Int,
-    val topLineLabel: String,
-    val topLineCount: Int,
-    val topModelLabel: String,
-    val topModelCount: Int,
-    val busiestMonthLabel: String,
-    val busiestMonthCount: Int,
-    val longestGapDays: Int,
-    val topLines: List<Pair<String, Int>>,
-    val topModels: List<Pair<String, Int>>,
-    val garageRanges: List<Pair<String, Int>>,
-    val weekdayActivity: List<StatData>,
-    val monthlyActivity: List<Pair<String, Int>>
-)
-
-private fun buildInsightsSummary(entries: List<JournalEntry>): InsightsSummary {
-    val totalLogs = entries.size
-    val uniqueBuses = entries.map { it.garageNumber }.filter { it.isNotBlank() }.distinct().size
-    val currentStreak = calculateStreak(entries)
-    val repeatRatePercent = if (totalLogs == 0) 0 else (((totalLogs - uniqueBuses).coerceAtLeast(0)).toFloat() / totalLogs * 100).toInt()
-    val singleBuses = entries.count { it.busSize.equals("Single", ignoreCase = true) }
-    val doubleBuses = entries.count { it.busSize.equals("Double", ignoreCase = true) }
-
-    val topLines = entries.mapNotNull { it.lineNumber.takeIf(String::isNotBlank) }
-        .groupingBy { it }
-        .eachCount()
-        .toList()
-        .sortedByDescending { it.second }
-        .take(6)
-
-    val topModels = entries.map { it.busModel.ifBlank { getBusModelFromGarage(it.garageNumber) } }
-        .filter { it.isNotBlank() }
-        .groupingBy { it }
-        .eachCount()
-        .toList()
-        .sortedByDescending { it.second }
-        .take(6)
-
-    val garageRanges = entries.map { getGarageRange(it.garageNumber) }
-        .groupingBy { it }
-        .eachCount()
-        .toList()
-        .sortedBy { rangeOrder(it.first) }
-
-    val dates = entries.mapNotNull { parseDate(it.dateOfSighting) }.sorted()
-    val weekdayActivity = DayOfWeek.entries.mapIndexed { index, dayOfWeek ->
-        val count = dates.count { it.dayOfWeek == dayOfWeek }
-        StatData(dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()), count, defaultChartColor(index))
-    }
-
-    val monthlyActivity = dates.groupingBy { YearMonth.from(it) }
-        .eachCount()
-        .toList()
-        .sortedBy { it.first }
-        .map { it.first.toString() to it.second }
-
-    val longestGapDays = dates.zipWithNext().maxOfOrNull { (first, second) -> ChronoUnit.DAYS.between(first, second).toInt() } ?: 0
-    val busiestMonth = monthlyActivity.maxByOrNull { it.second }
-
-    return InsightsSummary(
-        totalLogs = totalLogs,
-        uniqueBuses = uniqueBuses,
-        currentStreak = currentStreak,
-        repeatRatePercent = repeatRatePercent,
-        singleBuses = singleBuses,
-        doubleBuses = doubleBuses,
-        topLineLabel = topLines.firstOrNull()?.first ?: "No route data",
-        topLineCount = topLines.firstOrNull()?.second ?: 0,
-        topModelLabel = topModels.firstOrNull()?.first ?: "Unknown",
-        topModelCount = topModels.firstOrNull()?.second ?: 0,
-        busiestMonthLabel = busiestMonth?.first ?: "No data",
-        busiestMonthCount = busiestMonth?.second ?: 0,
-        longestGapDays = longestGapDays,
-        topLines = topLines,
-        topModels = topModels,
-        garageRanges = garageRanges,
-        weekdayActivity = weekdayActivity,
-        monthlyActivity = monthlyActivity
-    )
-}
-
-private fun calculateStreak(entries: List<JournalEntry>): Int {
-    val dates = entries.mapNotNull { parseDate(it.dateOfSighting) }.distinct().sortedDescending()
-    if (dates.isEmpty()) return 0
-    var streak = 1
-    for (i in 0 until dates.lastIndex) {
-        if (ChronoUnit.DAYS.between(dates[i + 1], dates[i]) == 1L) streak++ else break
-    }
-    return streak
-}
-
-private fun parseDate(value: String): LocalDate? {
-    return try {
-        if (value.isBlank()) null else LocalDate.parse(value)
-    } catch (_: DateTimeParseException) {
-        null
-    }
-}
-
-private fun rangeOrder(range: String): Int {
-    return when (range) {
-        "7xx" -> 1
-        "8xx" -> 2
-        "9xx" -> 3
-        "10xx" -> 4
-        "11xx" -> 5
-        else -> 6
-    }
-}
-
-private fun defaultChartColor(index: Int): Color {
-    val colors = listOf(
-        Color(0xFFFF8A3D), Color(0xFF5ED6A7), Color(0xFF78B4FF), Color(0xFFE3C46C),
-        Color(0xFFEE7D8A), Color(0xFF9F86FF), Color(0xFF32C5D2)
-    )
-    return colors[index % colors.size]
-}
+private fun chartData(points: List<InsightPoint>): List<StatData> =
+    points.mapIndexed { index, point -> StatData(point.label, point.value, InsightChartColors[index % InsightChartColors.size]) }

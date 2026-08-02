@@ -1,6 +1,5 @@
 package com.losmi.findmybus.ui.screens
 
-import android.graphics.Typeface
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -110,7 +109,7 @@ fun JournalScreen(
             .sorted()
     }
 
-    val segoe = FontFamily(Typeface.create("Segoe UI", Typeface.NORMAL))
+    val segoe = FontFamily.SansSerif
 
     fun refresh(newJournals: List<Journal>) {
         journals = newJournals

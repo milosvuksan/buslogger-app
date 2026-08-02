@@ -1,6 +1,5 @@
 package com.losmi.findmybus.ui.screens
 
-import android.graphics.Typeface
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +35,7 @@ import com.losmi.findmybus.model.LineOption
 fun SettingsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val repo = remember { PreferencesRepository(context) }
-    val segoe = FontFamily(Typeface.create("Segoe UI", Typeface.NORMAL))
+    val segoe = FontFamily.SansSerif
 
     val journals = remember { mutableStateOf(repo.loadJournals()) }
     val sharedPreferences = remember { PreferenceManager.getDefaultSharedPreferences(context) }

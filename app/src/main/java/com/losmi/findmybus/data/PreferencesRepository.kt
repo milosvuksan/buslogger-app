@@ -10,15 +10,12 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import com.losmi.findmybus.R
 import com.losmi.findmybus.model.Journal
-import com.losmi.findmybus.model.JournalEntry
 import com.losmi.findmybus.model.LineOption
 import com.losmi.findmybus.model.StationInfo
+import com.losmi.findmybus.util.JournalCodec
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class PreferencesRepository(private val context: Context) {
 
@@ -28,28 +25,7 @@ class PreferencesRepository(private val context: Context) {
     fun loadJournals(): List<Journal> {
         val journalsJson = sharedPreferences.getString("journals", null) ?: return emptyList()
         return try {
-            val jsonArray = JSONArray(journalsJson)
-            (0 until jsonArray.length()).map { i ->
-                val journalObj = jsonArray.getJSONObject(i)
-                val entriesArray = journalObj.getJSONArray("entries")
-                val entries = (0 until entriesArray.length()).map { j ->
-                    val e = entriesArray.getJSONObject(j)
-                    JournalEntry(
-                        id = e.optString("id", java.util.UUID.randomUUID().toString()),
-                        garageNumber = e.getString("garageNumber"),
-                        lineNumber = e.optString("lineNumber", ""),
-                        lineTitle = e.optString("lineTitle", ""),
-                        busModel = e.optString("busModel", ""),
-                        busSize = e.optString("busSize", ""),
-                        dateOfSighting = e.optString("dateOfSighting", "")
-                    )
-                }
-                Journal(
-                    id = journalObj.getString("id"),
-                    name = journalObj.getString("name"),
-                    entries = entries
-                )
-            }
+            JournalCodec.decodeJournals(journalsJson)
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
@@ -58,28 +34,7 @@ class PreferencesRepository(private val context: Context) {
 
     fun saveJournals(journals: List<Journal>) {
         try {
-            val jsonArray = JSONArray()
-            journals.forEach { journal ->
-                val journalObj = JSONObject().apply {
-                    put("id", journal.id)
-                    put("name", journal.name)
-                    val entriesArray = JSONArray()
-                    journal.entries.forEach { entry ->
-                        entriesArray.put(JSONObject().apply {
-                            put("id", entry.id)
-                            put("garageNumber", entry.garageNumber)
-                            put("lineNumber", entry.lineNumber)
-                            put("lineTitle", entry.lineTitle)
-                            put("busModel", entry.busModel)
-                            put("busSize", entry.busSize)
-                            put("dateOfSighting", entry.dateOfSighting)
-                        })
-                    }
-                    put("entries", entriesArray)
-                }
-                jsonArray.put(journalObj)
-            }
-            sharedPreferences.edit { putString("journals", jsonArray.toString()) }
+            sharedPreferences.edit { putString("journals", JournalCodec.encodeJournals(journals)) }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -87,26 +42,8 @@ class PreferencesRepository(private val context: Context) {
 
     fun exportJournalAsJson(journal: Journal) {
         try {
-            val jsonObject = JSONObject().apply {
-                put("id", journal.id)
-                put("name", journal.name)
-                val entriesArray = JSONArray()
-                journal.entries.forEach { entry ->
-                    entriesArray.put(JSONObject().apply {
-                        put("id", entry.id)
-                        put("garageNumber", entry.garageNumber)
-                        put("lineNumber", entry.lineNumber)
-                        put("lineTitle", entry.lineTitle)
-                        put("busModel", entry.busModel)
-                        put("busSize", entry.busSize)
-                        put("dateOfSighting", entry.dateOfSighting)
-                    })
-                }
-                put("entries", entriesArray)
-            }
-
             val fileName = "journal_${journal.name.replace(" ", "_")}_${System.currentTimeMillis()}.json"
-            val jsonString = jsonObject.toString(2)
+            val jsonString = JournalCodec.encodeJournal(journal)
 
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 val contentValues = ContentValues().apply {
@@ -138,29 +75,7 @@ class PreferencesRepository(private val context: Context) {
 
     fun importJournalFromJson(jsonContent: String): Journal? {
         return try {
-            val jsonObject = JSONObject(jsonContent)
-            val name = jsonObject.optString("name", "Imported Journal")
-            val entriesArray = jsonObject.optJSONArray("entries") ?: JSONArray()
-
-            val entries = (0 until entriesArray.length()).map { i ->
-                val e = entriesArray.getJSONObject(i)
-                JournalEntry(
-                    id = e.optString("id", java.util.UUID.randomUUID().toString()),
-                    garageNumber = e.optString("garageNumber", ""),
-                    lineNumber = e.optString("lineNumber", ""),
-                    lineTitle = e.optString("lineTitle", ""),
-                    busModel = e.optString("busModel", ""),
-                    busSize = e.optString("busSize", ""),
-                    dateOfSighting = e.optString("dateOfSighting",
-                        SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()))
-                )
-            }
-
-            Journal(
-                id = jsonObject.optString("id", java.util.UUID.randomUUID().toString()),
-                name = name,
-                entries = entries
-            )
+            JournalCodec.decodeJournal(jsonContent)
         } catch (e: Exception) {
             e.printStackTrace()
             Toast.makeText(context, "Failed to import journal: ${e.message}", Toast.LENGTH_LONG).show()
@@ -274,4 +189,3 @@ class PreferencesRepository(private val context: Context) {
         sharedPreferences.edit { putString("default_journal_id", id) }
     }
 }
-

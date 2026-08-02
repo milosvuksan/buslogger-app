@@ -1,6 +1,5 @@
 package com.losmi.findmybus.ui.screens
 
-import android.graphics.Typeface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -42,10 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.util.buildHomeStats
 import com.losmi.findmybus.util.getBusModelFromGarage
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
-import java.time.temporal.ChronoUnit
 
 private val LoggerPanel = Color(0xFF11243A)
 private val LoggerPanelSoft = Color(0xFF17304B)
@@ -64,12 +61,11 @@ fun HomeScreen(
     onOpenInsights: () -> Unit,
     onCreateJournal: () -> Unit
 ) {
-    val segoe = FontFamily(Typeface.create("Segoe UI", Typeface.NORMAL))
+    val segoe = FontFamily.SansSerif
     val scrollState = rememberScrollState()
     val entries = remember(journals) { journals.flatMap { it.entries } }
-    val sortedEntries = remember(entries) { entries.sortedByDescending { parseDate(it.dateOfSighting) ?: LocalDate.MIN } }
+    val sortedEntries = remember(entries) { entries.sortedByDescending { it.dateOfSighting } }
     val stats = remember(entries) { buildHomeStats(entries) }
-    val defaultJournalName = journals.firstOrNull { it.id == defaultJournalId }?.name ?: journals.firstOrNull()?.name
     val topLines = remember(entries) {
         entries.filter { it.lineNumber.isNotBlank() }
             .groupingBy { it.lineNumber }
@@ -362,67 +358,5 @@ private fun JournalSnapshotCard(journal: Journal, isDefault: Boolean, onClick: (
                 }
             }
         }
-    }
-}
-
-private data class HomeStats(
-    val totalLogs: Int,
-    val uniqueBuses: Int,
-    val uniqueLines: Int,
-    val currentStreak: Int,
-    val repeatRatePercent: Int,
-    val coveragePercent: Int,
-    val busiestMonthLabel: String,
-    val busiestMonthCount: Int
-)
-
-private fun buildHomeStats(entries: List<JournalEntry>): HomeStats {
-    val totalLogs = entries.size
-    val uniqueBuses = entries.map { it.garageNumber }.filter { it.isNotBlank() }.distinct().size
-    val uniqueLines = entries.map { it.lineNumber }.filter { it.isNotBlank() }.distinct().size
-    val currentStreak = calculateCurrentStreak(entries)
-    val repeatRatePercent = if (totalLogs == 0) 0 else (((totalLogs - uniqueBuses).coerceAtLeast(0)).toFloat() / totalLogs * 100).toInt()
-    val coveragePercent = ((uniqueBuses / 450f) * 100).toInt().coerceIn(0, 100)
-    val monthCounts = entries.mapNotNull { parseDate(it.dateOfSighting) }
-        .groupingBy { "${it.year}-${it.monthValue.toString().padStart(2, '0')}" }
-        .eachCount()
-        .toList()
-        .sortedByDescending { it.second }
-    val busiestMonth = monthCounts.firstOrNull()
-
-    return HomeStats(
-        totalLogs = totalLogs,
-        uniqueBuses = uniqueBuses,
-        uniqueLines = uniqueLines,
-        currentStreak = currentStreak,
-        repeatRatePercent = repeatRatePercent,
-        coveragePercent = coveragePercent,
-        busiestMonthLabel = busiestMonth?.first ?: "No data",
-        busiestMonthCount = busiestMonth?.second ?: 0
-    )
-}
-
-private fun calculateCurrentStreak(entries: List<JournalEntry>): Int {
-    val dates = entries.mapNotNull { parseDate(it.dateOfSighting) }.distinct().sortedDescending()
-    if (dates.isEmpty()) return 0
-
-    var streak = 1
-    for (i in 0 until dates.lastIndex) {
-        val current = dates[i]
-        val next = dates[i + 1]
-        if (ChronoUnit.DAYS.between(next, current) == 1L) {
-            streak++
-        } else {
-            break
-        }
-    }
-    return streak
-}
-
-private fun parseDate(raw: String): LocalDate? {
-    return try {
-        if (raw.isBlank()) null else LocalDate.parse(raw)
-    } catch (_: DateTimeParseException) {
-        null
     }
 }

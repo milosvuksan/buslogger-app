@@ -1,0 +1,35 @@
+[
+  {
+    "id": "journal-main",
+    "name": "Main Journal",
+    "entries": [
+      {
+        "id": "entry-1",
+        "garageNumber": "1001",
+        "lineNumber": "4",
+        "lineTitle": "Centar - Liman",
+        "busModel": "Mercedes",
+        "busSize": "Single",
+        "dateOfSighting": "2026-07-28"
+      },
+      {
+        "id": "entry-2",
+        "garageNumber": "1118",
+        "lineNumber": "7A",
+        "lineTitle": "Detelinara - Centar",
+        "busModel": "Solaris",
+        "busSize": "Double",
+        "dateOfSighting": "2026-07-29"
+      },
+      {
+        "id": "entry-3",
+        "garageNumber": "1001",
+        "lineNumber": "4",
+        "lineTitle": "Centar - Liman",
+        "busModel": "Mercedes",
+        "busSize": "Single",
+        "dateOfSighting": "2026-07-30"
+      }
+    ]
+  }
+]

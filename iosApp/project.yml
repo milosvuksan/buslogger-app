@@ -1,0 +1,41 @@
+name: FindMyBusIOS
+options:
+  bundleIdPrefix: com.losmi.findmybus
+configs:
+  Debug: debug
+  Release: release
+targets:
+  FindMyBusIOS:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+    resources:
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.losmi.findmybus.ios
+        PRODUCT_NAME: FindMyBusIOS
+        INFOPLIST_FILE: Resources/Info.plist
+        SWIFT_VERSION: 5.10
+        DEVELOPMENT_TEAM: ""
+        CODE_SIGN_STYLE: Automatic
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        FRAMEWORK_SEARCH_PATHS:
+          - $(inherited)
+          - $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - -framework
+          - shared
+        LD_RUNPATH_SEARCH_PATHS:
+          - $(inherited)
+          - @executable_path/Frameworks
+    preBuildScripts:
+      - name: Build shared framework
+        script: |
+          set -eu
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+        basedOnDependencyAnalysis: false

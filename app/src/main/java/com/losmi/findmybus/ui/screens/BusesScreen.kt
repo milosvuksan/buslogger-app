@@ -1,7 +1,6 @@
 package com.losmi.findmybus.ui.screens
 
 import android.annotation.SuppressLint
-import android.graphics.Typeface
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -49,7 +48,7 @@ fun BusesScreen(
     onFilterChange: (BusFilterState) -> Unit,
     onNavigateToMap: (Double, Double, String?) -> Unit = { _, _, _ -> }
 ) {
-    val segoe = FontFamily(Typeface.create("Segoe UI", Typeface.NORMAL))
+    val segoe = FontFamily.SansSerif
     val ctx = LocalContext.current
     val repo = remember { PreferencesRepository(ctx) }
 
