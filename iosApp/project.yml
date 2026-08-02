@@ -23,15 +23,15 @@ targets:
         CODE_SIGN_STYLE: Automatic
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         FRAMEWORK_SEARCH_PATHS:
-          - $(inherited)
-          - $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+          - "$(inherited)"
+          - "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
         OTHER_LDFLAGS:
-          - $(inherited)
+          - "$(inherited)"
           - -framework
           - shared
         LD_RUNPATH_SEARCH_PATHS:
-          - $(inherited)
-          - @executable_path/Frameworks
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
     preBuildScripts:
       - name: Build shared framework
         script: |
