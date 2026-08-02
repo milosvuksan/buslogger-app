@@ -191,18 +191,15 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("TraNSport Integration", color = Color.Gray, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
-                    Text("Coming Soon...", color = Color.Gray, style = MaterialTheme.typography.bodySmall.copy(fontFamily = segoe))
-                }
-                Switch(
-                    checked = false, onCheckedChange = null, enabled = false,
-                    colors = SwitchDefaults.colors(
-                        disabledCheckedThumbColor = Color.Gray, disabledUncheckedThumbColor = Color.Gray,
-                        disabledCheckedTrackColor = Color.DarkGray, disabledUncheckedTrackColor = Color.DarkGray
-                    )
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF2C2C2C), RoundedCornerShape(8.dp))
+                    .padding(16.dp)
+            ) {
+                Text("Logger Defaults", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Use this screen to tune your default journal and maintain custom route or bus model lists for manual logging.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = segoe))
             }
         }
 

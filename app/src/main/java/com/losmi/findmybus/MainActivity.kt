@@ -4,291 +4,317 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.data.PreferencesRepository
-import com.losmi.findmybus.model.BusFilterState
-import com.losmi.findmybus.network.ApiService
-import com.losmi.findmybus.network.httpGet
-import com.losmi.findmybus.ui.screens.*
+import com.losmi.findmybus.model.Journal
+import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.ui.screens.AddEntryDialog
+import com.losmi.findmybus.ui.screens.HomeScreen
+import com.losmi.findmybus.ui.screens.JournalScreen
+import com.losmi.findmybus.ui.screens.SettingsScreen
+import com.losmi.findmybus.ui.screens.StatisticsScreen
 import com.losmi.findmybus.ui.theme.FindMyBusTheme
-import kotlinx.coroutines.*
-import org.json.JSONObject
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
 
 class MainActivity : ComponentActivity() {
-    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val repo = PreferencesRepository(this)
-
-        ApiService.checkAndUpdateStations(
-            scope = activityScope,
-            getCurrentVersion = { repo.getStationsVersion() },
-            onSave = { stations, version ->
-                repo.saveStations(stations)
-                repo.setStationsVersion(version)
-            }
-        )
-
         setContent {
             FindMyBusTheme {
-                MainScreen()
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF08111F)) {
+                    MainScreen()
+                }
             }
         }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        activityScope.coroutineContext.cancel()
     }
 }
 
+private enum class AppDestination {
+    HOME,
+    LOGBOOK,
+    INSIGHTS,
+    SETTINGS
+}
+
+private val DialogPanel = Color(0xFF11243A)
+private val DialogPanelSoft = Color(0xFF17304B)
+private val DialogAccent = Color(0xFFFF8A3D)
+private val DialogTextDim = Color(0xFFA7B6C9)
+
 @Composable
 fun MainScreen(modifier: Modifier = Modifier) {
-    val selected = remember { mutableStateOf(0) }
-
-    var loading by remember { mutableStateOf(false) }
-    var fetchDone by remember { mutableStateOf(false) }
-    var announcementsJson by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("") }
-
-    var showApiLoadedNotification by remember { mutableStateOf(false) }
-    var apiNotificationMessage by remember { mutableStateOf("") }
-
-    var mapFocusLat by remember { mutableStateOf<Double?>(null) }
-    var mapFocusLon by remember { mutableStateOf<Double?>(null) }
-    var mapFocusGarageNo by remember { mutableStateOf<String?>(null) }
-
-    // Auto-loading disabled - user must click "Fetch Data" button
-    // LaunchedEffect(Unit) {
-    //     val cachedData = DataCache.announcementsJson
-    //     if (!cachedData.isNullOrBlank()) {
-    //         announcementsJson = cachedData
-    //         fetchDone = true
-    //         status = "Data loaded from cache"
-    //     } else if (DataCache.isApiLoading) {
-    //         status = "Request in Progress..."
-    //     }
-    // }
-
-    val scope = rememberCoroutineScope()
+    val selected = remember { mutableStateOf(AppDestination.HOME) }
+    val repo = rememberMainRepository()
+    var journals by remember { mutableStateOf(repo.loadJournals()) }
+    var defaultJournalId by remember { mutableStateOf(repo.getDefaultJournalId()) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var busFilterState by remember { mutableStateOf(BusFilterState()) }
+    var showCreateJournalDialog by remember { mutableStateOf(false) }
+    var pendingEntryJournalId by remember { mutableStateOf<String?>(null) }
+    var showJournalPicker by remember { mutableStateOf(false) }
 
-    val urlStations = "https://online.nsmart.rs/publicapi/v1/networkextended.php?action=get_cities_extended"
-    val urlStationIdsBase = "https://online.nsmart.rs/publicapi/v1/announcement/announcement.php?ibfm=TM00000&station_uids="
-    val apiKey = "REDACTED"
+    fun refreshData() {
+        journals = repo.loadJournals()
+        defaultJournalId = repo.getDefaultJournalId()
+    }
 
-    fun performFetch(showNotification: Boolean = false, forceStart: Boolean = false) {
-        if (loading && !forceStart) return
-        loading = true
-        fetchDone = false
-        announcementsJson = ""
-        status = "Request in Progress..."
-
-        scope.launch {
-            try {
-                val headers = mapOf("X-Api-Authentication" to apiKey, "Content-Type" to "application/json")
-                val stationRes = withContext(Dispatchers.IO) { httpGet(urlStations, headers) }
-
-                if (stationRes.first in 200..299) {
-                    status = "Request in Progress..."
-                    val stationIds = mutableListOf<String>()
-                    try {
-                        val jo = JSONObject(stationRes.second)
-                        if (jo.has("stations")) {
-                            val arr = jo.getJSONArray("stations")
-                            for (i in 0 until arr.length()) {
-                                arr.optJSONObject(i)?.let { st ->
-                                    if (st.has("id")) stationIds.add(st.get("id").toString())
-                                }
-                            }
-                        }
-                    } catch (_: Exception) {}
-
-                    if (stationIds.isNotEmpty()) {
-                        val allStationIds = stationIds.joinToString(separator = ";")
-                        status = "Request in Progress..."
-                        val annRes = withContext(Dispatchers.IO) {
-                            httpGet("$urlStationIdsBase$allStationIds&action=get_all_trips", headers)
-                        }
-                        if (annRes.first in 200..299) {
-                            announcementsJson = annRes.second
-                            DataCache.announcementsJson = annRes.second
-                            DataCache.isApiLoading = false
-                            fetchDone = true
-                            status = "Fetch complete"
-                            if (showNotification) {
-                                apiNotificationMessage = "API Loaded!"
-                                showApiLoadedNotification = true
-                            }
-                        } else {
-                            handleFetchError("Announcements request failed (code ${annRes.first})", scope, snackbarHostState) { s -> status = s; fetchDone = false; announcementsJson = "" }
-                        }
-                    } else {
-                        handleFetchError("No station IDs found", scope, snackbarHostState) { s -> status = s; fetchDone = false; announcementsJson = "" }
-                    }
-                } else {
-                    handleFetchError("Stations request failed (code ${stationRes.first})", scope, snackbarHostState) { s -> status = s; fetchDone = false; announcementsJson = "" }
-                }
-            } catch (_: UnknownHostException) {
-                handleFetchError("Network error: unable to resolve host. Check your device/emulator network, DNS, or proxy/VPN.", scope, snackbarHostState) { s -> status = s; fetchDone = false; announcementsJson = "" }
-            } catch (_: SocketTimeoutException) {
-                handleFetchError("Network timeout while connecting to API. Try again or check network connectivity.", scope, snackbarHostState) { s -> status = s; fetchDone = false; announcementsJson = "" }
-            } catch (ex: Exception) {
-                handleFetchError("Fetch error: ${ex.message ?: "unknown"}", scope, snackbarHostState) { s -> status = s; fetchDone = false; announcementsJson = "" }
-            } finally {
-                loading = false
-            }
+    fun openAddEntryFlow(preferredJournalId: String? = defaultJournalId) {
+        val targetJournalId = preferredJournalId ?: defaultJournalId ?: journals.firstOrNull()?.id
+        if (journals.isEmpty()) {
+            showCreateJournalDialog = true
+        } else if (targetJournalId != null) {
+            pendingEntryJournalId = targetJournalId
+        } else {
+            showJournalPicker = true
         }
     }
 
-    // Auto-fetch disabled - user must manually click "Fetch Data" button
-    // LaunchedEffect(Unit) {
-    //     if (DataCache.isApiLoading && announcementsJson.isBlank()) {
-    //         performFetch(showNotification = true, forceStart = true)
-    //     }
-    // }
-
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color(0xFF0F0F1A),
+        containerColor = Color(0xFF08111F),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF0F0F1A)) {
+            NavigationBar(containerColor = Color(0xFF08111F)) {
                 NavigationBarItem(
-                    selected = selected.value == 0, onClick = { selected.value = 0 },
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, "Buses", tint = Color.White) },
-                    label = { Text("Buses", color = Color.White) }
+                    selected = selected.value == AppDestination.HOME,
+                    onClick = { selected.value = AppDestination.HOME },
+                    icon = { Icon(Icons.Filled.Home, contentDescription = "Home", tint = Color.White) },
+                    label = { Text("Home", color = Color.White) }
                 )
                 NavigationBarItem(
-                    selected = selected.value == 4, onClick = { selected.value = 4 },
-                    icon = { Icon(Icons.Filled.Place, "Map", tint = Color.White) },
-                    label = { Text("Map", color = Color.White) }
+                    selected = selected.value == AppDestination.LOGBOOK,
+                    onClick = { selected.value = AppDestination.LOGBOOK },
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Logbook", tint = Color.White) },
+                    label = { Text("Logbook", color = Color.White) }
                 )
                 NavigationBarItem(
-                    selected = selected.value == 1, onClick = { selected.value = 1 },
-                    icon = { Icon(Icons.Filled.Add, "Journal", tint = Color.White) },
-                    label = { Text("Journal", color = Color.White) }
+                    selected = selected.value == AppDestination.INSIGHTS,
+                    onClick = { selected.value = AppDestination.INSIGHTS },
+                    icon = { Icon(Icons.Filled.Info, contentDescription = "Insights", tint = Color.White) },
+                    label = { Text("Insights", color = Color.White) }
                 )
                 NavigationBarItem(
-                    selected = selected.value == 2, onClick = { selected.value = 2 },
-                    icon = { Icon(Icons.Filled.Info, "Statistics", tint = Color.White) },
-                    label = { Text("Stats", color = Color.White) }
-                )
-                NavigationBarItem(
-                    selected = selected.value == 3, onClick = { selected.value = 3 },
-                    icon = { Icon(Icons.Filled.Settings, "Settings", tint = Color.White) },
+                    selected = selected.value == AppDestination.SETTINGS,
+                    onClick = { selected.value = AppDestination.SETTINGS },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White) },
                     label = { Text("Settings", color = Color.White) }
                 )
             }
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            val contentModifier = Modifier.padding(innerPadding)
-            val onNavigateToMap: (Double, Double, String?) -> Unit = { lat, lon, garageNo ->
-                mapFocusLat = lat
-                mapFocusLon = lon
-                mapFocusGarageNo = garageNo
-                selected.value = 4
-            }
-            when (selected.value) {
-                0 -> BusesScreen(
-                    modifier = contentModifier,
-                    announcementsJson = announcementsJson,
-                    status = status,
-                    onFetchData = { performFetch() },
-                    loading = loading,
-                    filterState = busFilterState,
-                    onFilterChange = { busFilterState = it },
-                    onNavigateToMap = onNavigateToMap
-                )
-                1 -> JournalScreen(modifier = contentModifier, announcementsJson = announcementsJson)
-                2 -> StatisticsScreen(modifier = contentModifier)
-                3 -> SettingsScreen(modifier = contentModifier)
-                4 -> MapScreen(
-                    modifier = contentModifier,
-                    announcementsJson = announcementsJson,
-                    focusLat = mapFocusLat,
-                    focusLon = mapFocusLon,
-                    focusGarageNo = mapFocusGarageNo,
-                    onFocusConsumed = {
-                        mapFocusLat = null
-                        mapFocusLon = null
-                        mapFocusGarageNo = null
-                    },
-                    filterState = busFilterState,
-                    onFilterChange = { busFilterState = it }
-                )
-            }
+        when (selected.value) {
+            AppDestination.HOME -> HomeScreen(
+                modifier = Modifier.padding(innerPadding),
+                journals = journals,
+                defaultJournalId = defaultJournalId,
+                onAddEntry = { openAddEntryFlow() },
+                onOpenLogbook = { selected.value = AppDestination.LOGBOOK },
+                onOpenInsights = { selected.value = AppDestination.INSIGHTS },
+                onCreateJournal = { showCreateJournalDialog = true }
+            )
+            AppDestination.LOGBOOK -> JournalScreen(
+                modifier = Modifier.padding(innerPadding),
+                onRequestAddEntry = { journalId -> openAddEntryFlow(journalId) },
+                onDataChanged = { refreshData() }
+            )
+            AppDestination.INSIGHTS -> StatisticsScreen(modifier = Modifier.padding(innerPadding))
+            AppDestination.SETTINGS -> SettingsScreen(modifier = Modifier.padding(innerPadding))
+        }
+    }
 
-            AnimatedVisibility(
-                visible = showApiLoadedNotification,
-                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp)
-            ) {
-                Surface(color = Color(0xFF2ECC71), shape = RoundedCornerShape(12.dp), shadowElevation = 8.dp, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Row(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Icon(Icons.Filled.Info, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(apiNotificationMessage, color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+    if (showJournalPicker) {
+        JournalPickerDialog(
+            journals = journals,
+            onDismiss = { showJournalPicker = false },
+            onSelect = { journalId ->
+                showJournalPicker = false
+                pendingEntryJournalId = journalId
+            }
+        )
+    }
+
+    if (pendingEntryJournalId != null) {
+        AddEntryDialog(
+            onDismiss = { pendingEntryJournalId = null },
+            onConfirm = { entry ->
+                val updated = appendEntry(repo, journals, pendingEntryJournalId, entry)
+                journals = updated
+                pendingEntryJournalId = null
+                if (defaultJournalId == null && updated.isNotEmpty()) {
+                    repo.setDefaultJournalId(updated.first().id)
+                    defaultJournalId = updated.first().id
+                }
+            }
+        )
+    }
+
+    if (showCreateJournalDialog) {
+        CreateJournalDialog(
+            onDismiss = { showCreateJournalDialog = false },
+            onCreate = { journal ->
+                val updated = journals + journal
+                repo.saveJournals(updated)
+                journals = updated
+                if (defaultJournalId == null) {
+                    repo.setDefaultJournalId(journal.id)
+                    defaultJournalId = journal.id
+                }
+                showCreateJournalDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun rememberMainRepository(): PreferencesRepository {
+    val context = LocalContext.current
+    return remember { PreferencesRepository(context) }
+}
+
+private fun appendEntry(
+    repo: PreferencesRepository,
+    journals: List<Journal>,
+    journalId: String?,
+    entry: JournalEntry
+): List<Journal> {
+    val index = journals.indexOfFirst { it.id == journalId }
+    if (index < 0) return journals
+    val updated = journals.toMutableList()
+    updated[index] = updated[index].copy(entries = updated[index].entries + entry)
+    repo.saveJournals(updated)
+    return updated
+}
+
+@Composable
+private fun JournalPickerDialog(
+    journals: List<Journal>,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DialogPanel,
+        title = {
+            Column {
+                Text("Choose journal", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text("Pick the collection where this sighting should live.", color = DialogTextDim, style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        text = {
+            if (journals.isEmpty()) {
+                Text("Create a journal first to log a sighting.", color = DialogTextDim)
+            } else {
+                Column {
+                    journals.forEach { journal ->
+                        Button(
+                            onClick = { onSelect(journal.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = DialogPanelSoft),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) { Text(journal.name, color = Color.White) }
                     }
                 }
             }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = DialogTextDim)
+            }
+        }
+    )
+}
 
-            LaunchedEffect(showApiLoadedNotification) {
-                if (showApiLoadedNotification) {
-                    delay(3000)
-                    showApiLoadedNotification = false
+@Composable
+private fun CreateJournalDialog(
+    onDismiss: () -> Unit,
+    onCreate: (Journal) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = DialogPanel,
+        title = {
+            Column {
+                Text("Create journal", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                Text("Set up a new collection for manual sightings.", color = DialogTextDim, style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Journal name") },
+                singleLine = true,
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DialogAccent,
+                    unfocusedBorderColor = DialogPanelSoft,
+                    focusedContainerColor = DialogPanelSoft,
+                    unfocusedContainerColor = DialogPanelSoft,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedLabelColor = DialogAccent,
+                    unfocusedLabelColor = DialogTextDim,
+                    cursorColor = DialogAccent
+                )
+            )
+        },
+        confirmButton = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("Cancel", color = DialogTextDim)
+                }
+                Button(
+                    onClick = {
+                        val trimmed = name.trim()
+                        if (trimmed.isNotBlank()) onCreate(Journal(name = trimmed))
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = name.trim().isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = DialogAccent),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Create", color = Color(0xFF24160C))
                 }
             }
         }
-    }
+    )
 }
-
-private fun handleFetchError(
-    message: String,
-    scope: CoroutineScope,
-    snackbarHostState: SnackbarHostState,
-    updateState: (String) -> Unit
-) {
-    DataCache.isApiLoading = false
-    DataCache.apiLoadError = message
-    updateState(message)
-    scope.launch { snackbarHostState.showSnackbar(message) }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF0F0F1A)
-@Composable
-fun MainMenu() {
-    FindMyBusTheme {
-        MainScreen()
-    }
-}
-
