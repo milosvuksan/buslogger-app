@@ -6,6 +6,7 @@ enum AppTheme {
     static let panel = Color.white.opacity(0.08)
     static let panelSoft = Color.white.opacity(0.05)
     static let accent = Color(red: 1.0, green: 0.54, blue: 0.24)
+    static let accentSoft = Color(red: 1.0, green: 0.69, blue: 0.40)
     static let mint = Color(red: 0.37, green: 0.84, blue: 0.66)
     static let textDim = Color.white.opacity(0.68)
 }

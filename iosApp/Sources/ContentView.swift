@@ -22,10 +22,6 @@ struct ContentView: View {
                     .tabItem { Label("Insights", systemImage: "chart.bar.xaxis") }
                     .tag(AppTab.insights)
 
-                LiveTab()
-                    .tabItem { Label("Live", systemImage: "map.fill") }
-                    .tag(AppTab.live)
-
                 SettingsTab()
                     .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                     .tag(AppTab.settings)
@@ -49,6 +45,5 @@ enum AppTab {
     case home
     case logbook
     case insights
-    case live
     case settings
 }

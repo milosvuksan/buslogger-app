@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 struct IOSJournalEntry: Identifiable, Codable, Equatable {
     var id: String
@@ -56,15 +57,56 @@ struct IOSInsightsSummary {
     let uniqueBuses: Int
     let currentStreak: Int
     let repeatRatePercent: Int
+    let singleBuses: Int
+    let doubleBuses: Int
     let topLineLabel: String
     let topLineCount: Int
     let topModelLabel: String
     let topModelCount: Int
     let busiestMonthLabel: String
     let busiestMonthCount: Int
-    let topLines: [(String, Int)]
-    let topModels: [(String, Int)]
-    let monthlyActivity: [(String, Int)]
+    let longestGapDays: Int
+    let topLines: [IOSInsightPoint]
+    let topModels: [IOSInsightPoint]
+    let garageRanges: [IOSInsightPoint]
+    let weekdayActivity: [IOSInsightPoint]
+    let monthlyActivity: [IOSInsightPoint]
+}
+
+struct IOSInsightPoint: Identifiable, Equatable {
+    let label: String
+    let value: Int
+
+    var id: String { label }
+}
+
+struct IOSImportResult {
+    let importedCount: Int
+    let selectedJournalID: String?
+}
+
+struct IOSLineOption: Codable, Hashable {
+    let number: String
+    let title: String
+}
+
+private struct IOSLineOptionRepository: Codable {
+    let lines: [IOSLineOption]
+}
+
+private struct IOSBusModelRepository: Codable {
+    let models: [String]
+}
+
+enum JournalImportError: LocalizedError {
+    case unsupportedJSON
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupportedJSON:
+            return "The selected file is not a supported journal export."
+        }
+    }
 }
 
 extension ISO8601DateFormatter {
@@ -100,5 +142,101 @@ extension IOSJournalEntry {
         case 1133...1140: return "Ikarbus"
         default: return "Unknown"
         }
+    }
+}
+
+extension IOSJournalEntry {
+    var logoAssetName: String {
+        switch Int(garageNumber.normalizedGarageNumber) ?? -1 {
+        case 700...810: return "neobus"
+        case 811...815: return "volvo"
+        case 816...899: return "neobus"
+        case 900...948: return "irisbus"
+        case 949...990: return "ikarbus"
+        case 991...997: return "feniksbus"
+        case 998...1039: return "mercedes"
+        case 1040...1089: return "bmc"
+        case 1090...1099: return "solaris"
+        case 1100...1114: return "hess"
+        case 1115...1132: return "solaris"
+        case 1133...1140: return "ikarbus"
+        default: return "gspns"
+        }
+    }
+}
+
+extension Bundle {
+    func loadLineOptions() -> [IOSLineOption] {
+        guard let url = url(forResource: "line_options", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(IOSLineOptionRepository.self, from: data) else {
+            return []
+        }
+        return decoded.lines
+    }
+
+    func loadBusModels() -> [String] {
+        guard let url = url(forResource: "bus_models", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(IOSBusModelRepository.self, from: data) else {
+            return []
+        }
+        return decoded.models
+    }
+}
+
+struct BusLogoView: View {
+    let assetName: String
+    var size: CGFloat = 48
+
+    var body: some View {
+        Group {
+            if let image = Bundle.main.logoImage(named: assetName) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+            } else {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(AppTheme.panelSoft)
+                    .overlay {
+                        Image(systemName: "bus.fill")
+                            .foregroundStyle(AppTheme.textDim)
+                    }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+private extension Bundle {
+    func logoImage(named name: String) -> UIImage? {
+        if let pngPath = path(forResource: name, ofType: "png", inDirectory: "Logos") {
+            return UIImage(contentsOfFile: pngPath)
+        }
+        if let jpgPath = path(forResource: name, ofType: "jpg", inDirectory: "Logos") {
+            return UIImage(contentsOfFile: jpgPath)
+        }
+        return nil
+    }
+}
+
+extension IOSJournal {
+    func rekeyed() -> IOSJournal {
+        IOSJournal(
+            id: UUID().uuidString,
+            name: name,
+            entries: entries.map {
+                IOSJournalEntry(
+                    id: UUID().uuidString,
+                    garageNumber: $0.garageNumber,
+                    lineNumber: $0.lineNumber,
+                    lineTitle: $0.lineTitle,
+                    busModel: $0.busModel,
+                    busSize: $0.busSize,
+                    dateOfSighting: $0.dateOfSighting
+                )
+            }
+        )
     }
 }

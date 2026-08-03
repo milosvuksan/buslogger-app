@@ -71,6 +71,7 @@ struct EntryEditorSheet: View {
     @State private var busModel = ""
     @State private var busSize = ""
     @State private var dateOfSighting = ISO8601DateFormatter.entryDateFormatter.string(from: .now)
+    @State private var selectedLineOption = ""
 
     var body: some View {
         NavigationStack {
@@ -78,6 +79,18 @@ struct EntryEditorSheet: View {
                 Section("Entry") {
                     TextField("Garage Number", text: $garageNumber)
                         .keyboardType(.numberPad)
+                    Picker("Line", selection: $selectedLineOption) {
+                        Text("Custom / Unknown").tag("")
+                        ForEach(store.lineOptions, id: \.self) { option in
+                            Text("\(option.number) - \(option.title)").tag(option.number)
+                        }
+                    }
+                    .onChange(of: selectedLineOption) { _, newValue in
+                        guard !newValue.isEmpty else { return }
+                        lineNumber = newValue
+                        lineTitle = store.lineTitle(for: newValue) ?? lineTitle
+                    }
+
                     TextField("Line Number", text: $lineNumber)
                     TextField("Line Title", text: $lineTitle)
                     Picker("Bus Model", selection: $busModel) {
@@ -142,6 +155,7 @@ struct EntryEditorSheet: View {
             busModel = entry.busModel
             busSize = entry.busSize
             dateOfSighting = entry.dateOfSighting
+            selectedLineOption = store.lineTitle(for: entry.lineNumber) == nil ? "" : entry.lineNumber
         }
     }
 

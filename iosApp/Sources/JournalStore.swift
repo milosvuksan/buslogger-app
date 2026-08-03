@@ -5,18 +5,14 @@ final class JournalStore: ObservableObject {
     @Published var journals: [IOSJournal] = []
     @Published var selectedJournalID: String?
     @Published var loadError: String?
-    @Published var lineOptions: [(number: String, title: String)] = [
-        ("4", "Centar - Liman"),
-        ("7A", "Detelinara - Centar"),
-        ("11A", "Grbavica - Klisa"),
-        ("13", "Centar - Telep")
-    ]
-    @Published var busModels: [String] = ["Mercedes", "Solaris", "BMC", "Neobus", "Ikarbus", "Irisbus", "Hess"]
+    @Published var lineOptions: [IOSLineOption] = []
+    @Published var busModels: [String] = []
 
     private let storageKey = "ios_journals"
     private let defaultJournalKey = "ios_default_journal"
 
     init() {
+        loadReferenceData()
         load()
     }
 
@@ -30,56 +26,96 @@ final class JournalStore: ObservableObject {
     }
 
     var homeStats: IOSHomeStats {
-        let entries = allEntries.sorted { $0.dateOfSighting > $1.dateOfSighting }
-        let uniqueBuses = Set(entries.map { $0.garageNumber.normalizedGarageNumber }.filter { !$0.isEmpty }).count
+        let entries = allEntries
+        let totalLogs = entries.count
+        let uniqueBuses = Set(entries.map(\.garageNumber).filter { !$0.isEmpty }).count
         let uniqueLines = Set(entries.map(\.lineNumber).filter { !$0.isEmpty }).count
-        let topMonth = Dictionary(grouping: entries, by: { String($0.dateOfSighting.prefix(7)) })
-            .mapValues(\.count)
-            .sorted { $0.value > $1.value }
-            .first
+        let repeatRatePercent = totalLogs == 0 ? 0 : Int((Double(max(totalLogs - uniqueBuses, 0)) / Double(totalLogs)) * 100)
+        let coveragePercent = min(Int((Double(uniqueBuses) / 450.0) * 100), 100)
+        let busiestMonth = entryDates(entries)
+            .reduce(into: [String: Int]()) { counts, date in
+                counts[monthLabel(for: date), default: 0] += 1
+            }
+            .max(by: { $0.value < $1.value })
+
         return IOSHomeStats(
-            totalLogs: entries.count,
+            totalLogs: totalLogs,
             uniqueBuses: uniqueBuses,
             uniqueLines: uniqueLines,
             currentStreak: currentStreak(entries: entries),
-            repeatRatePercent: entries.isEmpty ? 0 : Int((Double(max(entries.count - uniqueBuses, 0)) / Double(entries.count)) * 100),
-            coveragePercent: min(Int((Double(uniqueBuses) / 450.0) * 100), 100),
-            busiestMonthLabel: topMonth?.key ?? "No data",
-            busiestMonthCount: topMonth?.value ?? 0
+            repeatRatePercent: repeatRatePercent,
+            coveragePercent: coveragePercent,
+            busiestMonthLabel: busiestMonth?.key ?? "No data",
+            busiestMonthCount: busiestMonth?.value ?? 0
         )
     }
 
     var insights: IOSInsightsSummary {
-        let entries = allEntries.sorted { $0.dateOfSighting < $1.dateOfSighting }
-        let total = entries.count
-        let uniqueBuses = Set(entries.map { $0.garageNumber.normalizedGarageNumber }.filter { !$0.isEmpty }).count
-        let topLines = Dictionary(grouping: entries.filter { !$0.lineNumber.isEmpty }, by: \.lineNumber)
-            .mapValues(\.count)
-            .sorted { $0.value > $1.value }
-            .map { ($0.key, $0.value) }
-        let topModels = Dictionary(grouping: entries, by: { $0.effectiveModel })
-            .mapValues(\.count)
-            .sorted { $0.value > $1.value }
-            .map { ($0.key, $0.value) }
-        let monthly = Dictionary(grouping: entries, by: { String($0.dateOfSighting.prefix(7)) })
-            .mapValues(\.count)
-            .sorted { $0.key < $1.key }
-            .map { ($0.key, $0.value) }
+        insightsSummary(for: nil)
+    }
+
+    func insightsSummary(for journalID: String?) -> IOSInsightsSummary {
+        let entries = journalEntries(for: journalID)
+        let totalLogs = entries.count
+        let uniqueBuses = Set(entries.map(\.garageNumber).filter { !$0.isEmpty }).count
+        let repeatRatePercent = totalLogs == 0 ? 0 : Int((Double(max(totalLogs - uniqueBuses, 0)) / Double(totalLogs)) * 100)
+        let singleBuses = entries.count { $0.busSize.caseInsensitiveCompare("Single") == .orderedSame }
+        let doubleBuses = entries.count { $0.busSize.caseInsensitiveCompare("Double") == .orderedSame }
+
+        let topLines = rankedPoints(
+            from: entries.compactMap { $0.lineNumber.isEmpty ? nil : $0.lineNumber },
+            limit: 6,
+            sortByCountOnly: true
+        )
+        let topModels = rankedPoints(
+            from: entries.map(\.effectiveModel).filter { !$0.isEmpty },
+            limit: 6,
+            sortByCountOnly: true
+        )
+        let garageRanges = rankedPoints(
+            from: entries.map { garageRange(for: $0.garageNumber) },
+            limit: nil,
+            sortByCountOnly: false
+        )
+        .sorted { garageRangeOrder($0.label) < garageRangeOrder($1.label) }
+
+        let dates = entryDates(entries).sorted()
+        let weekdayCounts = dates.reduce(into: [String: Int]()) { counts, date in
+            counts[weekdayLabel(for: date), default: 0] += 1
+        }
+        let weekdayOrder = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let weekdayActivity = weekdayOrder.map { IOSInsightPoint(label: $0, value: weekdayCounts[$0, default: 0]) }
+
+        let monthlyActivity = dates.reduce(into: [String: Int]()) { counts, date in
+            counts[monthLabel(for: date), default: 0] += 1
+        }
+        .map { IOSInsightPoint(label: $0.key, value: $0.value) }
+        .sorted { $0.label < $1.label }
+
+        let longestGapDays = zip(dates, dates.dropFirst())
+            .map { Calendar(identifier: .iso8601).dateComponents([.day], from: $0.0, to: $0.1).day ?? 0 }
+            .max() ?? 0
+        let busiestMonth = monthlyActivity.max(by: { $0.value < $1.value })
 
         return IOSInsightsSummary(
-            totalLogs: total,
+            totalLogs: totalLogs,
             uniqueBuses: uniqueBuses,
-            currentStreak: currentStreak(entries: entries.reversed()),
-            repeatRatePercent: total == 0 ? 0 : Int((Double(max(total - uniqueBuses, 0)) / Double(total)) * 100),
-            topLineLabel: topLines.first?.0 ?? "No route data",
-            topLineCount: topLines.first?.1 ?? 0,
-            topModelLabel: topModels.first?.0 ?? "Unknown",
-            topModelCount: topModels.first?.1 ?? 0,
-            busiestMonthLabel: monthly.max(by: { $0.1 < $1.1 })?.0 ?? "No data",
-            busiestMonthCount: monthly.max(by: { $0.1 < $1.1 })?.1 ?? 0,
-            topLines: Array(topLines.prefix(6)),
-            topModels: Array(topModels.prefix(6)),
-            monthlyActivity: monthly
+            currentStreak: currentStreak(entries: entries),
+            repeatRatePercent: repeatRatePercent,
+            singleBuses: singleBuses,
+            doubleBuses: doubleBuses,
+            topLineLabel: topLines.first?.label ?? "No route data",
+            topLineCount: topLines.first?.value ?? 0,
+            topModelLabel: topModels.first?.label ?? "Unknown",
+            topModelCount: topModels.first?.value ?? 0,
+            busiestMonthLabel: busiestMonth?.label ?? "No data",
+            busiestMonthCount: busiestMonth?.value ?? 0,
+            longestGapDays: longestGapDays,
+            topLines: topLines,
+            topModels: topModels,
+            garageRanges: garageRanges,
+            weekdayActivity: weekdayActivity,
+            monthlyActivity: monthlyActivity
         )
     }
 
@@ -108,6 +144,10 @@ final class JournalStore: ObservableObject {
         } catch {
             loadError = error.localizedDescription
         }
+    }
+
+    func lineTitle(for lineNumber: String) -> String? {
+        lineOptions.first(where: { $0.number.caseInsensitiveCompare(lineNumber) == .orderedSame })?.title
     }
 
     func createJournal(named name: String) {
@@ -160,6 +200,22 @@ final class JournalStore: ObservableObject {
         journals.first(where: { journal in journal.entries.contains(where: { $0.id == entryID }) })
     }
 
+    func importJournals(from jsonString: String) throws -> IOSImportResult {
+        let imported = try decodeImportedJournals(from: jsonString).map { $0.rekeyed() }
+        guard !imported.isEmpty else {
+            throw JournalImportError.unsupportedJSON
+        }
+
+        journals.append(contentsOf: imported)
+        selectedJournalID = imported.last?.id ?? selectedJournalID
+        persist()
+
+        return IOSImportResult(
+            importedCount: imported.count,
+            selectedJournalID: imported.last?.id
+        )
+    }
+
     private func persist() {
         if let data = try? JSONEncoder().encode(journals) {
             UserDefaults.standard.set(data, forKey: storageKey)
@@ -167,10 +223,30 @@ final class JournalStore: ObservableObject {
         UserDefaults.standard.set(selectedJournalID, forKey: defaultJournalKey)
     }
 
+    private func loadReferenceData() {
+        let bundle = Bundle.main
+        lineOptions = bundle.loadLineOptions()
+        busModels = bundle.loadBusModels()
+
+        if lineOptions.isEmpty {
+            lineOptions = [
+                IOSLineOption(number: "4", title: "LIMAN IV-CENTAR-Z.STANICA"),
+                IOSLineOption(number: "7A", title: "N.NASELJE-Z.STAN-F.PIJACA-LIMAN4-N.NASELJE"),
+                IOSLineOption(number: "11A", title: "Z.STANICA-BOLNICA-LIMAN-Z.STANICA"),
+                IOSLineOption(number: "13", title: "DETELINARA-LIMAN-UNIVERZITET")
+            ]
+        }
+
+        if busModels.isEmpty {
+            busModels = ["Neobus", "BMC", "Mercedes", "Ikarbus", "Solaris", "Irisbus", "Hess", "Feniksbus"]
+        }
+    }
+
     private func currentStreak<S: Sequence>(entries: S) -> Int where S.Element == IOSJournalEntry {
-        let uniqueDates = Array(Set(entries.compactMap { ISO8601DateFormatter.entryDateFormatter.date(from: $0.dateOfSighting) }))
+        let uniqueDates = Array(Set(Array(entries).compactMap { ISO8601DateFormatter.entryDateFormatter.date(from: $0.dateOfSighting) }))
             .sorted(by: >)
         guard !uniqueDates.isEmpty else { return 0 }
+
         var streak = 1
         let calendar = Calendar(identifier: .iso8601)
         for index in 0..<(uniqueDates.count - 1) {
@@ -183,5 +259,89 @@ final class JournalStore: ObservableObject {
             }
         }
         return streak
+    }
+
+    private func journalEntries(for journalID: String?) -> [IOSJournalEntry] {
+        if let journalID {
+            return journals.first(where: { $0.id == journalID })?.entries ?? []
+        }
+        return allEntries
+    }
+
+    private func decodeImportedJournals(from jsonString: String) throws -> [IOSJournal] {
+        let data = Data(jsonString.utf8)
+        let decoder = JSONDecoder()
+        if let journals = try? decoder.decode([IOSJournal].self, from: data) {
+            return journals
+        }
+        if let journal = try? decoder.decode(IOSJournal.self, from: data) {
+            return [journal]
+        }
+        throw JournalImportError.unsupportedJSON
+    }
+
+    private func rankedPoints(from labels: [String], limit: Int?, sortByCountOnly: Bool) -> [IOSInsightPoint] {
+        let counts = labels.reduce(into: [String: Int]()) { result, label in
+            result[label, default: 0] += 1
+        }
+
+        let sorted = counts
+            .map { IOSInsightPoint(label: $0.key, value: $0.value) }
+            .sorted {
+                if $0.value == $1.value {
+                    return $0.label < $1.label
+                }
+                return sortByCountOnly ? $0.value > $1.value : $0.label < $1.label
+            }
+
+        if let limit {
+            return Array(sorted.prefix(limit))
+        }
+        return sorted
+    }
+
+    private func entryDates(_ entries: [IOSJournalEntry]) -> [Date] {
+        entries.compactMap { ISO8601DateFormatter.entryDateFormatter.date(from: $0.dateOfSighting) }
+    }
+
+    private func monthLabel(for date: Date) -> String {
+        let components = Calendar(identifier: .iso8601).dateComponents([.year, .month], from: date)
+        let year = components.year ?? 0
+        let month = components.month ?? 0
+        return "\(year)-" + String(format: "%02d", month)
+    }
+
+    private func weekdayLabel(for date: Date) -> String {
+        switch Calendar(identifier: .iso8601).component(.weekday, from: date) {
+        case 2: return "Mon"
+        case 3: return "Tue"
+        case 4: return "Wed"
+        case 5: return "Thu"
+        case 6: return "Fri"
+        case 7: return "Sat"
+        default: return "Sun"
+        }
+    }
+
+    private func garageRange(for garageNumber: String) -> String {
+        switch Int(garageNumber.normalizedGarageNumber) ?? -1 {
+        case 700...799: return "7xx"
+        case 800...899: return "8xx"
+        case 900...999: return "9xx"
+        case 1000...1099: return "10xx"
+        case 1100...1199: return "11xx"
+        default: return "Other"
+        }
+    }
+
+    private func garageRangeOrder(_ range: String) -> Int {
+        switch range {
+        case "7xx": return 1
+        case "8xx": return 2
+        case "9xx": return 3
+        case "10xx": return 4
+        case "11xx": return 5
+        default: return 6
+        }
     }
 }
