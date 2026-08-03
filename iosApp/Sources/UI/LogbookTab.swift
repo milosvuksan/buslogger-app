@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 struct LogbookTab: View {
     @EnvironmentObject private var store: JournalStore
@@ -8,6 +9,7 @@ struct LogbookTab: View {
     @State private var entryToEdit: IOSJournalEntry?
     @State private var journalToRename: IOSJournal?
     @State private var showImporter = false
+    @State private var exportedFile: ExportedJournalFile?
     @State private var importMessage: String?
     @State private var importError: String?
     @State private var selectedGarageEntries: [IOSJournalEntry] = []
@@ -84,6 +86,9 @@ struct LogbookTab: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(item: $exportedFile) { file in
+            ShareSheet(items: [file.url])
+        }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
             handleImport(result)
         }
@@ -144,7 +149,7 @@ struct LogbookTab: View {
                     .buttonStyle(.borderedProminent)
                     .tint(AppTheme.accent)
 
-                Button("Import JSON") { showImporter = true }
+                Button("Export JSON") { handleExport() }
                     .buttonStyle(.bordered)
                     .tint(.white)
             }
@@ -155,6 +160,10 @@ struct LogbookTab: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.white)
+
+                Button("Import JSON") { showImporter = true }
+                    .buttonStyle(.bordered)
+                    .tint(.white)
 
                 Button(role: .destructive) {
                     if let id = store.selectedJournal?.id { store.deleteJournal(id: id) }
@@ -255,6 +264,15 @@ struct LogbookTab: View {
             importError = error.localizedDescription
         }
     }
+
+    private func handleExport() {
+        do {
+            guard let journalID = store.selectedJournal?.id else { return }
+            exportedFile = try store.exportJournalFile(journalID: journalID)
+        } catch {
+            importError = error.localizedDescription
+        }
+    }
 }
 
 private struct GarageEntriesSheet: View {
@@ -300,4 +318,14 @@ private extension String {
     func ifEmpty(_ fallback: String) -> String {
         isEmpty ? fallback : self
     }
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }

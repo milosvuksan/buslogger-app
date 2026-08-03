@@ -216,6 +216,23 @@ final class JournalStore: ObservableObject {
         )
     }
 
+    func exportJournalFile(journalID: String) throws -> ExportedJournalFile {
+        guard let journal = journals.first(where: { $0.id == journalID }) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(journal)
+        let safeName = journal.name
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "[^A-Za-z0-9_-]+", with: "_", options: .regularExpression)
+        let fileName = "journal_\(safeName.isEmpty ? "export" : safeName).json"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        try data.write(to: url, options: .atomic)
+        return ExportedJournalFile(url: url)
+    }
+
     private func persist() {
         if let data = try? JSONEncoder().encode(journals) {
             UserDefaults.standard.set(data, forKey: storageKey)

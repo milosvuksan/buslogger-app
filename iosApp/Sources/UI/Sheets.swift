@@ -70,7 +70,7 @@ struct EntryEditorSheet: View {
     @State private var lineTitle = ""
     @State private var busModel = ""
     @State private var busSize = ""
-    @State private var dateOfSighting = ISO8601DateFormatter.entryDateFormatter.string(from: .now)
+    @State private var sightingDate = Date.now
     @State private var selectedLineOption = ""
 
     var body: some View {
@@ -104,9 +104,8 @@ struct EntryEditorSheet: View {
                         Text("Single").tag("Single")
                         Text("Double").tag("Double")
                     }
-                    TextField("Date of Sighting", text: $dateOfSighting)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    DatePicker("Date of Sighting", selection: $sightingDate, displayedComponents: .date)
+                        .datePickerStyle(.graphical)
                 }
 
                 if case let .edit(journalID, entry) = mode {
@@ -154,12 +153,13 @@ struct EntryEditorSheet: View {
             lineTitle = entry.lineTitle
             busModel = entry.busModel
             busSize = entry.busSize
-            dateOfSighting = entry.dateOfSighting
+            sightingDate = ISO8601DateFormatter.entryDateFormatter.date(from: entry.dateOfSighting) ?? .now
             selectedLineOption = store.lineTitle(for: entry.lineNumber) == nil ? "" : entry.lineNumber
         }
     }
 
     private func save() {
+        let dateOfSighting = ISO8601DateFormatter.entryDateFormatter.string(from: sightingDate)
         switch mode {
         case let .create(journalID):
             let entry = IOSJournalEntry(

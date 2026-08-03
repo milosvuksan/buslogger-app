@@ -48,11 +48,34 @@ struct HomeTab: View {
             }
             .scrollContentBackground(.hidden)
             .background(AppBackground())
+            .safeAreaInset(edge: .bottom) {
+                bottomCTA
+            }
         }
     }
 
     private var actionRow: some View {
         HStack(spacing: 12) {
+            Button("View Insights") {
+                selection = .insights
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(AppTheme.panelSoft)
+            .frame(maxWidth: .infinity)
+
+            Button(store.journals.isEmpty ? "Create Journal" : "Open Logbook") {
+                selection = .logbook
+            }
+            .buttonStyle(.bordered)
+            .tint(.white)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var bottomCTA: some View {
+        VStack(spacing: 0) {
+            Divider()
+                .overlay(Color.white.opacity(0.08))
             Button {
                 if store.journals.isEmpty {
                     showCreateJournal = true
@@ -60,18 +83,30 @@ struct HomeTab: View {
                     showAddEntry = true
                 }
             } label: {
-                Label(store.journals.isEmpty ? "Create Journal" : "Log Sighting", systemImage: "plus")
-                    .frame(maxWidth: .infinity)
+                HStack(spacing: 12) {
+                    Image(systemName: store.journals.isEmpty ? "square.and.pencil" : "plus.circle.fill")
+                        .font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.journals.isEmpty ? "Create Journal" : "Log Sighting")
+                            .font(.headline.bold())
+                        Text(store.journals.isEmpty ? "Start your first collection" : "Add a new bus sighting right away")
+                            .font(.caption)
+                            .foregroundStyle(Color.black.opacity(0.72))
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                        .font(.headline.bold())
+                }
+                .foregroundStyle(Color.black.opacity(0.84))
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+                .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 10)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(AppTheme.accent)
-
-            Button("View Insights") {
-                selection = .insights
-            }
-            .buttonStyle(.bordered)
-            .tint(.white)
-            .frame(maxWidth: .infinity)
+            .buttonStyle(.plain)
+            .background(.ultraThinMaterial)
         }
     }
 

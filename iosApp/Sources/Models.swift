@@ -85,6 +85,12 @@ struct IOSImportResult {
     let selectedJournalID: String?
 }
 
+struct ExportedJournalFile: Identifiable {
+    let url: URL
+
+    var id: URL { url }
+}
+
 struct IOSLineOption: Codable, Hashable {
     let number: String
     let title: String
@@ -225,6 +231,15 @@ private extension Bundle {
         }
         if let jpgPath = path(forResource: name, ofType: "jpg") {
             return UIImage(contentsOfFile: jpgPath)
+        }
+        guard let resourceURL else { return nil }
+        let candidates = ["\(name).png", "\(name).jpg", "\(name).jpeg", name]
+        if let match = FileManager.default.enumerator(at: resourceURL, includingPropertiesForKeys: nil)?
+            .compactMap({ $0 as? URL })
+            .first(where: { url in
+                candidates.contains(url.lastPathComponent.lowercased())
+            }) {
+            return UIImage(contentsOfFile: match.path)
         }
         return nil
     }
