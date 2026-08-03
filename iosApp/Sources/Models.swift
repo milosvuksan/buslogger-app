@@ -211,10 +211,19 @@ struct BusLogoView: View {
 
 private extension Bundle {
     func logoImage(named name: String) -> UIImage? {
+        if let image = UIImage(named: name) {
+            return image
+        }
         if let pngPath = path(forResource: name, ofType: "png", inDirectory: "Logos") {
             return UIImage(contentsOfFile: pngPath)
         }
         if let jpgPath = path(forResource: name, ofType: "jpg", inDirectory: "Logos") {
+            return UIImage(contentsOfFile: jpgPath)
+        }
+        if let pngPath = path(forResource: name, ofType: "png") {
+            return UIImage(contentsOfFile: pngPath)
+        }
+        if let jpgPath = path(forResource: name, ofType: "jpg") {
             return UIImage(contentsOfFile: jpgPath)
         }
         return nil
