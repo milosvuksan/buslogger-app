@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 @MainActor
 final class JournalStore: ObservableObject {
@@ -257,13 +258,13 @@ final class JournalStore: ObservableObject {
 
     private func decodeCloudJournals() -> [IOSJournal]? {
         let value = cloud.bridge.loadJournalsJson()
-        guard let data = value.data(using: .utf8) else { return nil }
+        guard let data = value.data(using: String.Encoding.utf8) else { return nil }
         return try? JSONDecoder().decode([IOSJournal].self, from: data)
     }
 
     private func persistToCloudDatabase(queueChanges: Bool) {
         guard let data = try? JSONEncoder().encode(journals),
-              let value = String(data: data, encoding: .utf8) else { return }
+              let value = String(data: data, encoding: String.Encoding.utf8) else { return }
         try? cloud.bridge.saveJournalsJson(value: value, queueChanges: queueChanges)
     }
 
@@ -282,7 +283,7 @@ final class JournalStore: ObservableObject {
         ]
         guard JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object),
-              let value = String(data: data, encoding: .utf8) else { return }
+              let value = String(data: data, encoding: String.Encoding.utf8) else { return }
         try? cloud.bridge.saveSettingsJson(value: value, queueChanges: cloud.signedIn)
     }
 

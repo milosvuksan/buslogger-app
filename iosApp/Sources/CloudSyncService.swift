@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import Security
 import UIKit
 import shared
@@ -17,7 +18,7 @@ final class KeychainTokenStore: NSObject, SecureTokenStore {
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        return String(data: data, encoding: String.Encoding.utf8)
     }
 
     func write(key: String, value: String) {

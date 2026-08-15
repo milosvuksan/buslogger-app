@@ -111,7 +111,7 @@ fun BusesScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Find My Bus",
+                    text = "Bus Logger",
                     color = Color.White,
                     textAlign = TextAlign.Start,
                     modifier = Modifier
@@ -572,4 +572,3 @@ fun DisclaimerBullet(title: String, content: String) {
         }
     }
 }
-

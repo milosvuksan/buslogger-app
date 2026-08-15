@@ -1,4 +1,4 @@
-## Find My Bus
+## Bus Logger
 
 ## Disclaimer
 
@@ -28,8 +28,8 @@ On a Mac:
 
 1. Install XcodeGen: `brew install xcodegen`
 2. Run `./iosApp/generate-project.sh`
-3. Open `iosApp/FindMyBusIOS.xcodeproj`
-4. Build the `FindMyBusIOS` scheme in Xcode
+3. Open `iosApp/BusLogger.xcodeproj`
+4. Build the `BusLogger` scheme in Xcode
 
 The generated Xcode project runs `:shared:embedAndSignAppleFrameworkForXcode` before each build so the SwiftUI app uses the current Kotlin framework.
 

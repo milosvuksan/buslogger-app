@@ -1,11 +1,11 @@
-name: FindMyBusIOS
+name: BusLogger
 options:
   bundleIdPrefix: com.losmi.findmybus
 configs:
   Debug: debug
   Release: release
 targets:
-  FindMyBusIOS:
+  BusLogger:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
@@ -16,7 +16,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.losmi.findmybus.ios
-        PRODUCT_NAME: FindMyBusIOS
+        PRODUCT_NAME: "Bus Logger"
         POCKETBASE_URL: "${POCKETBASE_URL}"
         INFOPLIST_FILE: Resources/Info.plist
         SWIFT_VERSION: 5.10

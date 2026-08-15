@@ -85,11 +85,11 @@ struct EntryEditorSheet: View {
                             Text("\(option.number) - \(option.title)").tag(option.number)
                         }
                     }
-                    .onChange(of: selectedLineOption) { _, newValue in
+                    .onChange(of: selectedLineOption, perform: { newValue in
                         guard !newValue.isEmpty else { return }
                         lineNumber = newValue
                         lineTitle = store.lineTitle(for: newValue) ?? lineTitle
-                    }
+                    })
 
                     TextField("Line Number", text: $lineNumber)
                     TextField("Line Title", text: $lineTitle)

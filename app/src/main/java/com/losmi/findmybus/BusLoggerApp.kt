@@ -1,11 +1,11 @@
 package com.losmi.findmybus
 
 import android.app.Application
+import com.losmi.findmybus.cloud.AppCloudServices
 import org.maplibre.android.MapLibre
 import org.maplibre.android.WellKnownTileServer
-import com.losmi.findmybus.cloud.AppCloudServices
 
-class FindMyBusApp : Application() {
+class BusLoggerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppCloudServices.initialize(this)

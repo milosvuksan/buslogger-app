@@ -47,7 +47,7 @@ import com.losmi.findmybus.ui.screens.HomeScreen
 import com.losmi.findmybus.ui.screens.JournalScreen
 import com.losmi.findmybus.ui.screens.SettingsScreen
 import com.losmi.findmybus.ui.screens.StatisticsScreen
-import com.losmi.findmybus.ui.theme.FindMyBusTheme
+import com.losmi.findmybus.ui.theme.BusLoggerTheme
 import com.losmi.findmybus.cloud.AppCloudServices
 
 class MainActivity : ComponentActivity() {
@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            FindMyBusTheme {
+            BusLoggerTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF08111F)) {
                     MainScreen()
                 }
