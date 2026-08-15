@@ -138,14 +138,14 @@ final class IOSCloudSyncService: ObservableObject {
     }
 
     func refreshState() {
-        signedIn = bridge.isSignedIn().boolValue
-        verified = bridge.isVerified().boolValue
+        signedIn = bridge.isSignedIn()
+        verified = bridge.isVerified()
         email = bridge.email()
         status = bridge.statusText()
     }
 
     func startRealtime() {
-        guard configured, bridge.isSignedIn().boolValue, realtimeTask == nil else { return }
+        guard configured, bridge.isSignedIn(), realtimeTask == nil else { return }
         realtimeTask = Task { [weak self] in
             do { try await self?.bridge.watchRealtime() }
             catch is CancellationError { }
