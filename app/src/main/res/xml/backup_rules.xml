@@ -6,6 +6,10 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
+    <exclude domain="sharedpref" path="cloud_secure_store.xml" />
+    <exclude domain="database" path="findmybus.db" />
+    <exclude domain="database" path="findmybus.db-shm" />
+    <exclude domain="database" path="findmybus.db-wal" />
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

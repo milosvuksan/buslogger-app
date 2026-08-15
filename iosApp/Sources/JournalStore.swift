@@ -10,6 +10,7 @@ final class JournalStore: ObservableObject {
 
     private let storageKey = "ios_journals"
     private let defaultJournalKey = "ios_default_journal"
+    private let cloud = IOSCloudSyncService.shared
 
     init() {
         loadReferenceData()
@@ -120,10 +121,15 @@ final class JournalStore: ObservableObject {
     }
 
     func load() {
-        if let data = UserDefaults.standard.data(forKey: storageKey),
+        if let synced = decodeCloudJournals(), !synced.isEmpty {
+            journals = synced
+        } else if let data = UserDefaults.standard.data(forKey: storageKey),
            let decoded = try? JSONDecoder().decode([IOSJournal].self, from: data),
            !decoded.isEmpty {
             journals = decoded
+            if decoded != bundledSampleJournals() {
+                persistToCloudDatabase(queueChanges: false)
+            }
         } else {
             loadSample()
         }
@@ -139,7 +145,6 @@ final class JournalStore: ObservableObject {
             let data = try Data(contentsOf: url)
             journals = try JSONDecoder().decode([IOSJournal].self, from: data)
             selectedJournalID = journals.first?.id
-            persist()
             loadError = nil
         } catch {
             loadError = error.localizedDescription
@@ -172,6 +177,7 @@ final class JournalStore: ObservableObject {
     func setDefaultJournal(id: String) {
         selectedJournalID = id
         UserDefaults.standard.set(id, forKey: defaultJournalKey)
+        persistCloudSettings()
     }
 
     func addEntry(to journalID: String?, entry: IOSJournalEntry) {
@@ -238,6 +244,46 @@ final class JournalStore: ObservableObject {
             UserDefaults.standard.set(data, forKey: storageKey)
         }
         UserDefaults.standard.set(selectedJournalID, forKey: defaultJournalKey)
+        persistToCloudDatabase(queueChanges: true)
+        persistCloudSettings()
+    }
+
+    func reloadFromCloudDatabase() {
+        if let synced = decodeCloudJournals() {
+            journals = synced
+            selectedJournalID = UserDefaults.standard.string(forKey: defaultJournalKey) ?? journals.first?.id
+        }
+    }
+
+    private func decodeCloudJournals() -> [IOSJournal]? {
+        let value = cloud.bridge.loadJournalsJson()
+        guard let data = value.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode([IOSJournal].self, from: data)
+    }
+
+    private func persistToCloudDatabase(queueChanges: Bool) {
+        guard let data = try? JSONEncoder().encode(journals),
+              let value = String(data: data, encoding: .utf8) else { return }
+        try? cloud.bridge.saveJournalsJson(value: value, queueChanges: queueChanges)
+    }
+
+    private func bundledSampleJournals() -> [IOSJournal] {
+        guard let url = Bundle.main.url(forResource: "sample_journals", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([IOSJournal].self, from: data)) ?? []
+    }
+
+    private func persistCloudSettings() {
+        let lines = lineOptions.map { ["number": $0.number, "title": $0.title] }
+        let object: [String: Any] = [
+            "defaultJournalId": selectedJournalID ?? "",
+            "lineOptions": lines,
+            "busModels": busModels
+        ]
+        guard JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object),
+              let value = String(data: data, encoding: .utf8) else { return }
+        try? cloud.bridge.saveSettingsJson(value: value, queueChanges: cloud.signedIn)
     }
 
     private func loadReferenceData() {

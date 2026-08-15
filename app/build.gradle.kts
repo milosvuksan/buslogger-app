@@ -4,7 +4,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-android {
+val environment = rootProject.file(".env").readLines()
+    .map(String::trim)
+    .filter { it.isNotEmpty() && !it.startsWith("#") && '=' in it }
+    .associate { line -> line.substringBefore('=').trim() to line.substringAfter('=').trim() }
+val pocketBaseUrl = environment["POCKETBASE_URL"]
+    ?.takeIf { it.startsWith("https://") }
+    ?: error(".env must define POCKETBASE_URL with an HTTPS URL")
+
+extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     namespace = "com.losmi.findmybus"
     compileSdk {
         version = release(36)
@@ -17,7 +25,7 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "POCKETBASE_URL", "\"${pocketBaseUrl.replace("\"", "\\\"")}\"")
     }
 
     buildTypes {
@@ -33,11 +41,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    kotlinOptions {
-        jvmTarget = "11"
-    }
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
     }
 }
 
@@ -48,6 +60,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
@@ -58,11 +71,5 @@ dependencies {
     implementation("org.maplibre.gl:android-sdk:11.8.4")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.accompanist:accompanist-permissions:0.36.0")
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

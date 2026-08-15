@@ -17,6 +17,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.losmi.findmybus.ios
         PRODUCT_NAME: FindMyBusIOS
+        POCKETBASE_URL: "${POCKETBASE_URL}"
         INFOPLIST_FILE: Resources/Info.plist
         SWIFT_VERSION: 5.10
         DEVELOPMENT_TEAM: ""

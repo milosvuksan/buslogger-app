@@ -48,8 +48,14 @@ import com.losmi.findmybus.ui.screens.JournalScreen
 import com.losmi.findmybus.ui.screens.SettingsScreen
 import com.losmi.findmybus.ui.screens.StatisticsScreen
 import com.losmi.findmybus.ui.theme.FindMyBusTheme
+import com.losmi.findmybus.cloud.AppCloudServices
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        AppCloudServices.scheduleSync()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

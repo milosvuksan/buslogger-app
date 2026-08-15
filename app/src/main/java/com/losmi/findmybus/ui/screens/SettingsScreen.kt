@@ -46,7 +46,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         defaultJournalId != null -> journals.value.find { it.id == defaultJournalId }?.name ?: "Select Journal"
         journals.value.isNotEmpty() -> journals.value.first().name.also {
             defaultJournalId = journals.value.first().id
-            sharedPreferences.edit { putString("default_journal_id", journals.value.first().id) }
+            repo.setDefaultJournalId(journals.value.first().id)
         }
         else -> "Select Journal"
     }
@@ -87,6 +87,16 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
 
             Spacer(modifier = Modifier.height(32.dp))
 
+            CloudSyncSettings(
+                selectedJournalId = defaultJournalId,
+                onDataChanged = {
+                    journals.value = repo.loadJournals()
+                    defaultJournalId = repo.getDefaultJournalId()
+                }
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
             Text("Default Journal", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -106,7 +116,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                             text = { Text(journal.name) },
                             onClick = {
                                 defaultJournalId = journal.id
-                                sharedPreferences.edit { putString("default_journal_id", journal.id) }
+                                repo.setDefaultJournalId(journal.id)
                                 dropdownExpanded = false
                             }
                         )

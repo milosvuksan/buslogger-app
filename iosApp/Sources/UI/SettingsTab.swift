@@ -16,6 +16,8 @@ struct SettingsTab: View {
                         .font(.system(size: 34, weight: .black, design: .rounded))
                         .foregroundStyle(.white)
 
+                    CloudSyncCard()
+
                     GlassCard {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Default journal")

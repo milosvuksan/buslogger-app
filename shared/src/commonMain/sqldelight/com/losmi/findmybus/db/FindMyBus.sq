@@ -1,0 +1,146 @@
+CREATE TABLE local_journal (
+  namespace TEXT NOT NULL,
+  id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
+  deleted_at TEXT,
+  PRIMARY KEY (namespace, id)
+);
+
+CREATE TABLE local_entry (
+  namespace TEXT NOT NULL,
+  id TEXT NOT NULL,
+  journal_id TEXT NOT NULL,
+  garage_number TEXT NOT NULL,
+  line_number TEXT NOT NULL,
+  line_title TEXT NOT NULL,
+  bus_model TEXT NOT NULL,
+  bus_size TEXT NOT NULL,
+  date_of_sighting TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
+  deleted_at TEXT,
+  PRIMARY KEY (namespace, id)
+);
+
+CREATE INDEX local_entry_journal ON local_entry(namespace, journal_id);
+
+CREATE TABLE local_settings (
+  namespace TEXT NOT NULL PRIMARY KEY,
+  default_journal_id TEXT,
+  line_options_json TEXT NOT NULL DEFAULT '[]',
+  bus_models_json TEXT NOT NULL DEFAULT '[]',
+  revision INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE pending_mutation (
+  mutation_id TEXT NOT NULL PRIMARY KEY,
+  namespace TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  base_revision INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX pending_mutation_namespace ON pending_mutation(namespace, created_at);
+
+CREATE TABLE local_sync_conflict (
+  id TEXT NOT NULL PRIMARY KEY,
+  namespace TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  base_revision INTEGER NOT NULL,
+  local_payload_json TEXT NOT NULL,
+  cloud_payload_json TEXT NOT NULL,
+  source_device_id TEXT NOT NULL,
+  status TEXT NOT NULL
+);
+
+CREATE TABLE sync_metadata (
+  namespace TEXT NOT NULL PRIMARY KEY,
+  cursor INTEGER NOT NULL DEFAULT 0,
+  last_synced_at TEXT,
+  last_error TEXT
+);
+
+selectJournals:
+SELECT * FROM local_journal WHERE namespace = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE;
+
+selectJournalById:
+SELECT * FROM local_journal WHERE namespace = ? AND id = ?;
+
+upsertJournal:
+INSERT OR REPLACE INTO local_journal(namespace, id, name, revision, deleted_at)
+VALUES (?, ?, ?, ?, ?);
+
+softDeleteJournal:
+UPDATE local_journal SET revision = ?, deleted_at = ? WHERE namespace = ? AND id = ?;
+
+deleteNamespaceJournals:
+DELETE FROM local_journal WHERE namespace = ?;
+
+selectEntries:
+SELECT * FROM local_entry WHERE namespace = ? AND deleted_at IS NULL ORDER BY date_of_sighting DESC, id;
+
+selectEntriesForJournal:
+SELECT * FROM local_entry WHERE namespace = ? AND journal_id = ? AND deleted_at IS NULL ORDER BY date_of_sighting DESC, id;
+
+selectEntryById:
+SELECT * FROM local_entry WHERE namespace = ? AND id = ?;
+
+upsertEntry:
+INSERT OR REPLACE INTO local_entry(namespace, id, journal_id, garage_number, line_number, line_title, bus_model, bus_size, date_of_sighting, revision, deleted_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+softDeleteEntry:
+UPDATE local_entry SET revision = ?, deleted_at = ? WHERE namespace = ? AND id = ?;
+
+deleteNamespaceEntries:
+DELETE FROM local_entry WHERE namespace = ?;
+
+selectSettings:
+SELECT * FROM local_settings WHERE namespace = ?;
+
+upsertSettings:
+INSERT OR REPLACE INTO local_settings(namespace, default_journal_id, line_options_json, bus_models_json, revision)
+VALUES (?, ?, ?, ?, ?);
+
+deleteNamespaceSettings:
+DELETE FROM local_settings WHERE namespace = ?;
+
+selectPendingMutations:
+SELECT * FROM pending_mutation WHERE namespace = ? ORDER BY created_at LIMIT ?;
+
+insertPendingMutation:
+INSERT OR IGNORE INTO pending_mutation(mutation_id, namespace, entity_type, entity_id, operation, base_revision, payload_json, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deletePendingMutation:
+DELETE FROM pending_mutation WHERE mutation_id = ?;
+
+deleteNamespaceMutations:
+DELETE FROM pending_mutation WHERE namespace = ?;
+
+selectConflicts:
+SELECT * FROM local_sync_conflict WHERE namespace = ? AND status = 'pending' ORDER BY id;
+
+upsertConflict:
+INSERT OR REPLACE INTO local_sync_conflict(id, namespace, entity_type, entity_id, base_revision, local_payload_json, cloud_payload_json, source_device_id, status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+resolveConflict:
+UPDATE local_sync_conflict SET status = ? WHERE id = ?;
+
+deleteNamespaceConflicts:
+DELETE FROM local_sync_conflict WHERE namespace = ?;
+
+selectSyncMetadata:
+SELECT * FROM sync_metadata WHERE namespace = ?;
+
+upsertSyncMetadata:
+INSERT OR REPLACE INTO sync_metadata(namespace, cursor, last_synced_at, last_error)
+VALUES (?, ?, ?, ?);
+
+deleteNamespaceMetadata:
+DELETE FROM sync_metadata WHERE namespace = ?;

@@ -9,6 +9,9 @@ import android.widget.Toast
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import com.losmi.findmybus.R
+import com.losmi.findmybus.cloud.AppCloudServices
+import com.losmi.findmybus.cloud.AuthState
+import com.losmi.findmybus.cloud.LocalSettings
 import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.LineOption
 import com.losmi.findmybus.model.StationInfo
@@ -23,18 +26,14 @@ class PreferencesRepository(private val context: Context) {
         PreferenceManager.getDefaultSharedPreferences(context)
 
     fun loadJournals(): List<Journal> {
-        val journalsJson = sharedPreferences.getString("journals", null) ?: return emptyList()
-        return try {
-            JournalCodec.decodeJournals(journalsJson)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            emptyList()
-        }
+        return AppCloudServices.local.loadJournals(AppCloudServices.cloud.activeNamespace)
     }
 
     fun saveJournals(journals: List<Journal>) {
         try {
-            sharedPreferences.edit { putString("journals", JournalCodec.encodeJournals(journals)) }
+            val queue = AppCloudServices.cloud.authState.value is AuthState.SignedIn
+            AppCloudServices.local.replaceJournals(AppCloudServices.cloud.activeNamespace, journals, queue)
+            AppCloudServices.scheduleSync()
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -84,6 +83,8 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun loadLineOptions(): List<LineOption> {
+        AppCloudServices.local.loadSettings(AppCloudServices.cloud.activeNamespace)
+            ?.lineOptions?.takeIf { it.isNotEmpty() }?.let { return it }
         val savedJson = sharedPreferences.getString("line_options", null)
         if (savedJson != null) {
             try {
@@ -124,12 +125,15 @@ class PreferencesRepository(private val context: Context) {
                 })
             }
             sharedPreferences.edit { putString("line_options", jsonArray.toString()) }
+            saveCloudSettings(lineOptions = options)
         } catch (e: Exception) {
             e.printStackTrace()
         }
     }
 
     fun loadBusModels(): List<String> {
+        AppCloudServices.local.loadSettings(AppCloudServices.cloud.activeNamespace)
+            ?.busModels?.takeIf { it.isNotEmpty() }?.let { return it }
         val savedJson = sharedPreferences.getString("bus_models", null)
         if (savedJson != null) {
             try {
@@ -159,6 +163,7 @@ class PreferencesRepository(private val context: Context) {
             val jsonArray = JSONArray()
             models.forEach { jsonArray.put(it) }
             sharedPreferences.edit { putString("bus_models", jsonArray.toString()) }
+            saveCloudSettings(busModels = models)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -183,9 +188,33 @@ class PreferencesRepository(private val context: Context) {
         sharedPreferences.edit { putString("stations_version", version) }
     }
 
-    fun getDefaultJournalId(): String? = sharedPreferences.getString("default_journal_id", null)
+    fun getDefaultJournalId(): String? = AppCloudServices.local.loadSettings(AppCloudServices.cloud.activeNamespace)?.defaultJournalId
+        ?: sharedPreferences.getString("default_journal_id", null)
 
     fun setDefaultJournalId(id: String) {
         sharedPreferences.edit { putString("default_journal_id", id) }
+        saveCloudSettings(defaultJournalId = id)
+    }
+
+    private fun saveCloudSettings(
+        defaultJournalId: String? = null,
+        lineOptions: List<LineOption>? = null,
+        busModels: List<String>? = null
+    ) {
+        val namespace = AppCloudServices.cloud.activeNamespace
+        val current = AppCloudServices.local.loadSettings(namespace)
+        val value = LocalSettings(
+            defaultJournalId = defaultJournalId ?: current?.defaultJournalId
+                ?: sharedPreferences.getString("default_journal_id", null),
+            lineOptions = lineOptions ?: current?.lineOptions ?: emptyList(),
+            busModels = busModels ?: current?.busModels ?: emptyList(),
+            revision = current?.revision ?: 0
+        )
+        AppCloudServices.local.saveSettings(
+            namespace,
+            value,
+            AppCloudServices.cloud.authState.value is AuthState.SignedIn
+        )
+        AppCloudServices.scheduleSync()
     }
 }
