@@ -128,7 +128,7 @@ struct CloudSyncCard: View {
     }
 
     private func reloadConflicts() {
-        guard let data = cloud.bridge.conflictsJson().data(using: .utf8) else { return }
+        guard let data = cloud.bridge.conflictsJson().data(using: String.Encoding.utf8) else { return }
         conflicts = (try? JSONDecoder().decode([CloudConflict].self, from: data)) ?? []
     }
 

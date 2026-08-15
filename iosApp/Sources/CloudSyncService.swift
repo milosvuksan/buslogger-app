@@ -77,7 +77,7 @@ final class IOSCloudSyncService: ObservableObject {
     func restoreSession(onChanged: @escaping () -> Void) async {
         guard configured else { return }
         do {
-            if try await bridge.restoreSession() {
+            if (try await bridge.restoreSession()).boolValue {
                 try await bridge.sync()
                 startRealtime()
                 onChanged()
@@ -138,14 +138,14 @@ final class IOSCloudSyncService: ObservableObject {
     }
 
     func refreshState() {
-        signedIn = bridge.isSignedIn()
-        verified = bridge.isVerified()
+        signedIn = bridge.isSignedIn().boolValue
+        verified = bridge.isVerified().boolValue
         email = bridge.email()
         status = bridge.statusText()
     }
 
     func startRealtime() {
-        guard configured, bridge.isSignedIn(), realtimeTask == nil else { return }
+        guard configured, bridge.isSignedIn().boolValue, realtimeTask == nil else { return }
         realtimeTask = Task { [weak self] in
             do { try await self?.bridge.watchRealtime() }
             catch is CancellationError { }
