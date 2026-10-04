@@ -6,8 +6,8 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 
 enum class LogbookSort(val label: String) {
-    GARAGE_ASC("Garage number (low → high)"),
-    GARAGE_DESC("Garage number (high → low)"),
+    GARAGE_ASC("Garage no. ↑"),
+    GARAGE_DESC("Garage no. ↓"),
     NEWEST("Newest ride"),
     OLDEST("Oldest ride"),
     MOST_SIGHTINGS("Most rides"),

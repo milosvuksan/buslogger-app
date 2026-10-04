@@ -48,9 +48,9 @@ import com.losmi.findmybus.ui.theme.Tokens
 import com.losmi.findmybus.ui.theme.monoStyle
 import com.losmi.findmybus.util.buildDailyActivity
 import com.losmi.findmybus.util.buildHomeStats
+import com.losmi.findmybus.util.countNewBuses
 import com.losmi.findmybus.util.getBusModelFromGarage
 
-private const val FLEET_SIZE_ESTIMATE = 450
 private const val ACTIVITY_DAYS = 30
 
 @Composable
@@ -64,7 +64,8 @@ fun HomeScreen(
     onCreateJournal: () -> Unit
 ) {
     val entries = remember(journals) { journals.flatMap { it.entries } }
-    val stats = remember(entries) { buildHomeStats(entries, FLEET_SIZE_ESTIMATE) }
+    val stats = remember(entries) { buildHomeStats(entries) }
+    val newBuses = remember(entries) { countNewBuses(entries, ACTIVITY_DAYS) }
     val activity = remember(entries) { buildDailyActivity(entries, ACTIVITY_DAYS) }
     val lastWeek = activity.takeLast(7).sumOf { it.value }
     val recent = remember(entries) { entries.sortedByDescending { it.dateOfSighting }.take(6) }
@@ -78,7 +79,7 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
-        ScreenHeader(eyebrow = "Bus Logger", title = "Overview") {
+        ScreenHeader(title = "Overview") {
             IconSquare(Icons.Filled.Add, contentDescription = "Log a ride", onClick = logAction, filled = true)
         }
         Spacer(Modifier.height(16.dp))
@@ -125,10 +126,10 @@ fun HomeScreen(
             MetricTile("Buses", stats.uniqueBuses.toString(), Modifier.weight(1f))
             MetricTile("Lines", stats.uniqueLines.toString(), Modifier.weight(1f))
             MetricTile(
-                "Fleet",
-                "${stats.coveragePercent}%",
+                "New · ${ACTIVITY_DAYS}d",
+                newBuses.toString(),
                 Modifier.weight(1f),
-                progress = stats.uniqueBuses / FLEET_SIZE_ESTIMATE.toFloat()
+                valueColor = if (newBuses > 0) Tokens.Accent else Color.White
             )
         }
 

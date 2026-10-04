@@ -11,6 +11,10 @@ final class JournalStore: ObservableObject {
 
     private let storageKey = "ios_journals"
     private let defaultJournalKey = "ios_default_journal"
+    private let lineOptionsKey = "ios_line_options"
+    private let busModelsKey = "ios_bus_models"
+    private var defaultLineOptions: [IOSLineOption] = []
+    private var defaultBusModels: [String] = []
     private let cloud = IOSCloudSyncService.shared
 
     init() {
@@ -72,13 +76,31 @@ final class JournalStore: ObservableObject {
         }
     }
 
+    /// Distinct buses whose first ever ride falls within the `days` days ending today.
+    func newBusCount(days: Int, today: Date = .now) -> Int {
+        guard days > 0,
+              let start = Calendar(identifier: .iso8601).date(byAdding: .day, value: -(days - 1), to: Calendar(identifier: .iso8601).startOfDay(for: today))
+        else { return 0 }
+        let formatter = ISO8601DateFormatter.entryDateFormatter
+        let startLabel = formatter.string(from: start)
+        let endLabel = formatter.string(from: today)
+        let firstRides = allEntries
+            .filter { !$0.garageNumber.isEmpty && formatter.date(from: String($0.dateOfSighting.prefix(10))) != nil }
+            .reduce(into: [String: String]()) { result, entry in
+                let date = String(entry.dateOfSighting.prefix(10))
+                if let existing = result[entry.garageNumber], existing <= date { return }
+                result[entry.garageNumber] = date
+            }
+        return firstRides.values.filter { $0 >= startLabel && $0 <= endLabel }.count
+    }
+
     func insightsSummary(for journalID: String?) -> IOSInsightsSummary {
         let entries = journalEntries(for: journalID)
         let totalLogs = entries.count
         let uniqueBuses = Set(entries.map(\.garageNumber).filter { !$0.isEmpty }).count
         let repeatRatePercent = totalLogs == 0 ? 0 : Int((Double(max(totalLogs - uniqueBuses, 0)) / Double(totalLogs)) * 100)
-        let singleBuses = entries.count { $0.busSize.caseInsensitiveCompare("Single") == .orderedSame }
-        let doubleBuses = entries.count { $0.busSize.caseInsensitiveCompare("Double") == .orderedSame }
+        let singleBuses = entries.filter { $0.busSize.caseInsensitiveCompare("Single") == .orderedSame }.count
+        let doubleBuses = entries.filter { $0.busSize.caseInsensitiveCompare("Double") == .orderedSame }.count
 
         let topLines = rankedPoints(
             from: entries.compactMap { $0.lineNumber.isEmpty ? nil : $0.lineNumber },
@@ -283,6 +305,7 @@ final class JournalStore: ObservableObject {
             journals = synced
             selectedJournalID = UserDefaults.standard.string(forKey: defaultJournalKey) ?? journals.first?.id
         }
+        loadSavedPresets()
     }
 
     private func decodeCloudJournals() -> [IOSJournal]? {
@@ -385,6 +408,83 @@ final class JournalStore: ObservableObject {
         if busModels.isEmpty {
             busModels = ["Neobus", "BMC", "Mercedes", "Ikarbus", "Solaris", "Irisbus", "Hess", "Feniksbus"]
         }
+
+        defaultLineOptions = lineOptions
+        defaultBusModels = busModels
+        loadSavedPresets()
+    }
+
+    // MARK: - Custom lines and models
+
+    /// Lines the user added on top of the bundled list (same rule as Android: full list minus defaults).
+    var customLineOptions: [IOSLineOption] {
+        lineOptions.filter { !defaultLineOptions.contains($0) }
+    }
+
+    var customBusModels: [String] {
+        busModels.filter { !defaultBusModels.contains($0) }
+    }
+
+    /// Adds a line preset. Returns an error message instead of adding when the input is invalid.
+    func addLineOption(number: String, title: String) -> String? {
+        let number = number.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !number.isEmpty, !title.isEmpty else { return "Both number and name are required." }
+        let exists = lineOptions.contains {
+            $0.number.caseInsensitiveCompare(number) == .orderedSame && $0.title.caseInsensitiveCompare(title) == .orderedSame
+        }
+        guard !exists else { return "This line already exists." }
+        lineOptions.append(IOSLineOption(number: number, title: title))
+        persistPresets()
+        return nil
+    }
+
+    func removeLineOption(_ option: IOSLineOption) {
+        lineOptions.removeAll { $0 == option }
+        persistPresets()
+    }
+
+    /// Adds a bus model. Returns an error message instead of adding when the input is invalid.
+    func addBusModel(_ name: String) -> String? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return "Model name is required." }
+        guard !busModels.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else {
+            return "This model already exists."
+        }
+        busModels.append(name)
+        persistPresets()
+        return nil
+    }
+
+    func removeBusModel(_ name: String) {
+        busModels.removeAll { $0 == name }
+        persistPresets()
+    }
+
+    /// Prefers the synced settings (shared with Android through cloud sync), then this device's copy.
+    private func loadSavedPresets() {
+        if let data = cloud.bridge.loadSettingsJson().data(using: String.Encoding.utf8),
+           let synced = try? JSONDecoder().decode(SyncedPresets.self, from: data) {
+            if let lines = synced.lineOptions, !lines.isEmpty { lineOptions = lines }
+            if let models = synced.busModels, !models.isEmpty { busModels = models }
+            if synced.lineOptions?.isEmpty == false || synced.busModels?.isEmpty == false { return }
+        }
+        let defaults = UserDefaults.standard
+        if let data = defaults.data(forKey: lineOptionsKey),
+           let lines = try? JSONDecoder().decode([IOSLineOption].self, from: data), !lines.isEmpty {
+            lineOptions = lines
+        }
+        if let models = defaults.stringArray(forKey: busModelsKey), !models.isEmpty {
+            busModels = models
+        }
+    }
+
+    private func persistPresets() {
+        if let data = try? JSONEncoder().encode(lineOptions) {
+            UserDefaults.standard.set(data, forKey: lineOptionsKey)
+        }
+        UserDefaults.standard.set(busModels, forKey: busModelsKey)
+        persistCloudSettings()
     }
 
     private func currentStreak<S: Sequence>(entries: S) -> Int where S.Element == IOSJournalEntry {
@@ -489,4 +589,10 @@ final class JournalStore: ObservableObject {
         default: return 6
         }
     }
+}
+
+/// Line and model lists inside the synced settings JSON (see `JournalSyncBridge.loadSettingsJson`).
+private struct SyncedPresets: Decodable {
+    let lineOptions: [IOSLineOption]?
+    let busModels: [String]?
 }

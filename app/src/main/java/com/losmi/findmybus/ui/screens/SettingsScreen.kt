@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -75,7 +76,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
-        ScreenHeader(eyebrow = "Configuration", title = "Settings")
+        ScreenHeader(title = "Settings")
         Spacer(modifier = Modifier.height(10.dp))
 
         SectionLabel("Cloud sync")
@@ -153,35 +154,24 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(Tokens.HeaderLine)
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = buildAnnotatedString {
-                    withStyle(style = SpanStyle(fontWeight = FontWeight.ExtraBold)) { append("Lošmi") }
-                    append(" Projects")
-                },
-                color = Color.White,
-                modifier = Modifier.weight(1f)
-            )
-            Text("v2.0.1", color = Tokens.TextMuted, style = monoStyle(12, FontWeight.Normal))
-            Text("  ·  ", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
-            Text(
-                text = "GitHub",
-                color = Tokens.PrimaryLight,
-                style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
-                modifier = Modifier.clickable { uriHandler.openUri("https://github.com/milosvuksan/FindMyBusApp") }
-            )
+        Spacer(modifier = Modifier.height(36.dp))
+        Hairline()
+        Spacer(modifier = Modifier.height(32.dp))
+        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            ProjectMark(onClick = { uriHandler.openUri("https://losmi.rs") })
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("v2.0.1", color = Tokens.TextMuted, style = monoStyle(12, FontWeight.Normal))
+                Text("  ·  ", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = "GitHub",
+                    color = Tokens.PrimaryLight,
+                    style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                    modifier = Modifier.clickable { uriHandler.openUri("https://github.com/milosvuksan/FindMyBusApp") }
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("© 2026 Miloš Vuksan", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
         }
     }
 
@@ -301,4 +291,33 @@ private fun PresetRow(leading: (@Composable () -> Unit)?, label: String, showDiv
 @Composable
 private fun EmptyRow(text: String) {
     Text(text, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
+}
+
+/** The "a Lošmi Project" mark from the losmi.rs presentations footer. */
+@Composable
+private fun ProjectMark(onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(IntrinsicSize.Max)
+            .clickable(onClick = onClick)
+    ) {
+        Text("a", color = Tokens.TextMuted, style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Lošmi") }
+                withStyle(SpanStyle(fontWeight = FontWeight.Normal)) { append(" Project") }
+            },
+            color = Color.White,
+            style = MaterialTheme.typography.headlineMedium,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.5.dp)
+                .background(Brush.horizontalGradient(listOf(Tokens.Primary, Color.Transparent)))
+        )
+    }
 }

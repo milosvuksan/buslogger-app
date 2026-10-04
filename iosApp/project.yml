@@ -11,8 +11,13 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Sources
-    resources:
+      # XcodeGen has no target-level `resources:` key; resources must be a source with the resources build phase.
+      # Logos/ duplicates the top-level images, and copying both would produce clashing bundle files.
       - path: Resources
+        buildPhase: resources
+        excludes:
+          - Info.plist
+          - Logos
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.losmi.findmybus.ios

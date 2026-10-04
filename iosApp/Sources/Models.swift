@@ -202,7 +202,7 @@ struct BusLogoView: View {
                     .resizable()
                     .scaledToFit()
             } else {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: size * 0.2, style: .continuous)
                     .fill(AppTheme.surfaceAlt)
                     .overlay {
                         Image(systemName: "bus.fill")
@@ -211,7 +211,7 @@ struct BusLogoView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.2, style: .continuous))
     }
 }
 

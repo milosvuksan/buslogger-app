@@ -36,7 +36,7 @@ enum AppTheme {
     static let primaryGradient = LinearGradient(colors: [primary, primaryLight], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let iconGradient = LinearGradient(colors: [primary, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let panelGradient = LinearGradient(colors: [surface, surfaceAlt], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let headerLine = LinearGradient(colors: [primary, primary.opacity(0)], startPoint: .leading, endPoint: .trailing)
+    static let headerLine = LinearGradient(colors: [primary, primaryLight], startPoint: .leading, endPoint: .trailing)
 }
 
 extension Font {
@@ -68,40 +68,40 @@ struct Eyebrow: View {
     }
 }
 
-/// Page title block: eyebrow, title and the site's fading blue underline.
+/// Page title with the site's blue header line underneath. The line bleeds past the screen's
+/// horizontal padding (`edgeBleed`) so it spans the full display width.
 struct ScreenHeader<Trailing: View>: View {
-    let eyebrow: String
     let title: String
+    var edgeBleed: CGFloat = 16
     let trailing: Trailing
 
-    init(eyebrow: String, title: String, @ViewBuilder trailing: () -> Trailing) {
-        self.eyebrow = eyebrow
+    init(title: String, edgeBleed: CGFloat = 16, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
+        self.edgeBleed = edgeBleed
         self.trailing = trailing()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Eyebrow(text: eyebrow)
-                    Text(title)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(.white)
-                }
+                Text(title)
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(.white)
                 Spacer()
                 trailing
             }
+            .frame(minHeight: 42)
             Rectangle()
                 .fill(AppTheme.headerLine)
-                .frame(height: 2)
+                .frame(height: 3)
+                .padding(.horizontal, -edgeBleed)
         }
     }
 }
 
 extension ScreenHeader where Trailing == EmptyView {
-    init(eyebrow: String, title: String) {
-        self.init(eyebrow: eyebrow, title: title) { EmptyView() }
+    init(title: String, edgeBleed: CGFloat = 16) {
+        self.init(title: title, edgeBleed: edgeBleed) { EmptyView() }
     }
 }
 

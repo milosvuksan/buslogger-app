@@ -171,7 +171,7 @@ fun JournalScreen(
             .background(Tokens.Bg)
             .padding(start = 16.dp, end = 16.dp, top = 20.dp)
     ) {
-        ScreenHeader(eyebrow = "Ride log", title = "Rides") {
+        ScreenHeader(title = "Rides") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (journals.isNotEmpty()) {
                     Box {
@@ -645,7 +645,7 @@ private fun EntryDetailsSheet(
             .background(Tokens.Bg)
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
-        ScreenHeader(eyebrow = "Bus", title = "#$garageNo") {
+        ScreenHeader(title = "Bus #$garageNo") {
             IconSquare(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", onClick = onBack)
         }
         Spacer(modifier = Modifier.height(14.dp))

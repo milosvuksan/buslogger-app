@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -50,32 +51,37 @@ import com.losmi.findmybus.ui.theme.monoStyle
 val PanelShape = RoundedCornerShape(12.dp)
 private val ControlShape = RoundedCornerShape(8.dp)
 
-/** Page title block: eyebrow, title and the site's fading blue underline. */
+/**
+ * Page title with the site's blue header line underneath. The line bleeds past the screen's
+ * horizontal padding ([edgeBleed]) so it spans the full display width.
+ */
 @Composable
 fun ScreenHeader(
-    eyebrow: String,
     title: String,
     modifier: Modifier = Modifier,
+    edgeBleed: Dp = 16.dp,
     trailing: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Eyebrow(eyebrow)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    title,
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
-                )
-            }
+        Row(Modifier.heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                color = Color.White,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
+                modifier = Modifier.weight(1f)
+            )
             trailing?.invoke()
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Box(
             Modifier
-                .fillMaxWidth()
-                .height(2.dp)
+                .layout { measurable, constraints ->
+                    val bleed = edgeBleed.roundToPx()
+                    val width = constraints.maxWidth + bleed * 2
+                    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                    layout(constraints.maxWidth, placeable.height) { placeable.place(-bleed, 0) }
+                }
+                .height(3.dp)
                 .background(Tokens.HeaderLine)
         )
     }

@@ -26,4 +26,19 @@ class JournalAnalyticsTest {
         assertEquals(emptyList(), buildDailyActivity(emptyList(), days = 0, today = "2026-03-01"))
         assertEquals(emptyList(), buildDailyActivity(emptyList(), days = 7, today = "garbage"))
     }
+
+    @Test
+    fun newBusesOnlyCountsFirstRidesInWindow() {
+        val entries = listOf(
+            JournalEntry(garageNumber = "1001", dateOfSighting = "2026-02-25"),
+            JournalEntry(garageNumber = "1001", dateOfSighting = "2026-01-10"),
+            JournalEntry(garageNumber = "1002", dateOfSighting = "2026-02-27"),
+            JournalEntry(garageNumber = "1002", dateOfSighting = "2026-03-01"),
+            JournalEntry(garageNumber = "1003", dateOfSighting = "2026-03-01"),
+            JournalEntry(garageNumber = "1004", dateOfSighting = "2026-03-02")
+        )
+
+        assertEquals(2, countNewBuses(entries, days = 7, today = "2026-03-01"))
+        assertEquals(0, countNewBuses(entries, days = 0, today = "2026-03-01"))
+    }
 }

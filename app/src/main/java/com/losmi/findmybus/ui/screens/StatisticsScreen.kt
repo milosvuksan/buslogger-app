@@ -64,7 +64,7 @@ fun StatisticsScreen(modifier: Modifier = Modifier) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
-        ScreenHeader(eyebrow = "Analytics", title = "Stats")
+        ScreenHeader(title = "Stats")
         Spacer(Modifier.height(16.dp))
 
         if (journals.size > 1) {

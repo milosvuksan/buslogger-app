@@ -1,6 +1,5 @@
 import SwiftUI
 
-private let fleetSizeEstimate = 450
 private let activityDays = 30
 
 struct HomeTab: View {
@@ -12,9 +11,10 @@ struct HomeTab: View {
     var body: some View {
         let stats = store.homeStats
         let entries = store.allEntries
+        let newBuses = store.newBusCount(days: activityDays)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                ScreenHeader(eyebrow: "Bus Logger", title: "Overview") {
+                ScreenHeader(title: "Overview") {
                     IconSquare(systemName: "plus", label: "Log a ride", filled: true, action: logAction)
                 }
                 .padding(.bottom, 6)
@@ -33,9 +33,9 @@ struct HomeTab: View {
                         MetricTile(label: "Buses", value: "\(stats.uniqueBuses)")
                         MetricTile(label: "Lines", value: "\(stats.uniqueLines)")
                         MetricTile(
-                            label: "Fleet",
-                            value: "\(stats.coveragePercent)%",
-                            progress: Double(stats.uniqueBuses) / Double(fleetSizeEstimate)
+                            label: "New · \(activityDays)d",
+                            value: "\(newBuses)",
+                            valueColor: newBuses > 0 ? AppTheme.accent : .white
                         )
                     }
 

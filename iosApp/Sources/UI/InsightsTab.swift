@@ -17,7 +17,7 @@ struct InsightsTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                ScreenHeader(eyebrow: "Analytics", title: "Stats")
+                ScreenHeader(title: "Stats")
                     .padding(.bottom, 6)
 
                 if store.journals.count > 1 {

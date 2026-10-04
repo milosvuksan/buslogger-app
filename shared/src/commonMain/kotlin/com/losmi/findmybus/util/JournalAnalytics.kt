@@ -119,6 +119,20 @@ fun buildDailyActivity(entries: List<JournalEntry>, days: Int, today: String = c
     }
 }
 
+/**
+ * Number of distinct buses whose first ever ride falls within the [days] days ending on [today] (ISO `yyyy-MM-dd`).
+ * Entries with unparseable dates are ignored.
+ */
+fun countNewBuses(entries: List<JournalEntry>, days: Int, today: String = currentDateIsoString()): Int {
+    val end = parseIsoDateOrNull(today.take(10)) ?: return 0
+    if (days <= 0) return 0
+    val start = end.minus(days - 1, DateTimeUnit.DAY)
+    return entries.filter { it.garageNumber.isNotBlank() }
+        .mapNotNull { entry -> parseIsoDateOrNull(entry.dateOfSighting.take(10))?.let { entry.garageNumber to it } }
+        .groupBy({ it.first }, { it.second })
+        .count { (_, dates) -> dates.min() in start..end }
+}
+
 fun calculateCurrentStreak(entries: List<JournalEntry>): Int {
     val dates = entries.mapNotNull { parseIsoDateOrNull(it.dateOfSighting) }.distinct().sortedDescending()
     if (dates.isEmpty()) return 0

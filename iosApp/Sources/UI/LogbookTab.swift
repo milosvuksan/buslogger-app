@@ -3,8 +3,8 @@ import UniformTypeIdentifiers
 import UIKit
 
 enum LogbookSortOption: String, CaseIterable, Identifiable {
-    case garageAscending = "Garage number (low → high)"
-    case garageDescending = "Garage number (high → low)"
+    case garageAscending = "Garage no. ↑"
+    case garageDescending = "Garage no. ↓"
     case newest = "Newest ride"
     case oldest = "Oldest ride"
     case mostSightings = "Most rides"
@@ -137,7 +137,7 @@ struct LogbookTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                ScreenHeader(eyebrow: "Ride log", title: "Rides") {
+                ScreenHeader(title: "Rides") {
                     HStack(spacing: 8) {
                         actionsMenu
                         IconSquare(systemName: "plus", label: "Log a ride", filled: true) {
@@ -307,14 +307,16 @@ struct LogbookTab: View {
     ) -> some View {
         HStack {
             Eyebrow(text: title, color: AppTheme.textMuted)
-            Spacer()
+                .fixedSize()
+            Spacer(minLength: 8)
             Picker(title, selection: selection) {
                 ForEach(options, id: \.self) { option in
-                    Text(label(option)).tag(option)
+                    Text(label(option)).lineLimit(1).tag(option)
                 }
             }
             .pickerStyle(.menu)
             .tint(AppTheme.text)
+            .lineLimit(1)
         }
         .padding(.vertical, 2)
     }

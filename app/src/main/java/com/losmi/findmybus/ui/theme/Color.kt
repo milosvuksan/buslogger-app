@@ -26,7 +26,7 @@ object Tokens {
 
     val PrimaryGradient = Brush.linearGradient(listOf(Primary, PrimaryLight))
     val IconGradient = Brush.linearGradient(listOf(Primary, Accent))
-    val HeaderLine = Brush.horizontalGradient(listOf(Primary, Color.Transparent))
+    val HeaderLine = Brush.horizontalGradient(listOf(Primary, PrimaryLight))
 
     /** Ordered series palette for charts; blue → teal family first so single-series charts stay on brand. */
     val Series = listOf(
