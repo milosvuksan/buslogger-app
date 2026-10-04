@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
+import com.losmi.findmybus.BuildConfig
 import com.losmi.findmybus.data.PreferencesRepository
 import com.losmi.findmybus.model.LineOption
 import com.losmi.findmybus.ui.components.Hairline
@@ -161,7 +162,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             ProjectMark(onClick = { uriHandler.openUri("https://losmi.rs") })
             Spacer(modifier = Modifier.height(20.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("v2.0.1", color = Tokens.TextMuted, style = monoStyle(12, FontWeight.Normal))
+                Text("v${BuildConfig.VERSION_NAME}", color = Tokens.TextMuted, style = monoStyle(12, FontWeight.Normal))
                 Text("  ·  ", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
                 Text(
                     text = "GitHub",

@@ -14,10 +14,8 @@ struct HomeTab: View {
         let newBuses = store.newBusCount(days: activityDays)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                ScreenHeader(title: "Overview") {
-                    IconSquare(systemName: "plus", label: "Log a ride", filled: true, action: logAction)
-                }
-                .padding(.bottom, 6)
+                ScreenHeader(title: "Overview")
+                    .padding(.bottom, 6)
 
                 if entries.isEmpty {
                     EmptyState(

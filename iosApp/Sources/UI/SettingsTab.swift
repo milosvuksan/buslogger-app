@@ -181,13 +181,17 @@ struct SettingsTab: View {
             .padding(.vertical, 12)
     }
 
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.0"
+    }
+
     private var footer: some View {
         VStack(spacing: 0) {
             Hairline()
                 .padding(.bottom, 32)
             ProjectMark()
             HStack(spacing: 6) {
-                Text("v2.0.1")
+                Text("v\(appVersion)")
                     .font(.mono(12, .regular))
                     .foregroundStyle(AppTheme.textMuted)
                 Text("·").foregroundStyle(AppTheme.textMuted)

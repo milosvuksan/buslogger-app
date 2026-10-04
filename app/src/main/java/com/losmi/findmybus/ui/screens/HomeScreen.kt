@@ -36,7 +36,6 @@ import com.losmi.findmybus.ui.components.ActivityStrip
 import com.losmi.findmybus.ui.components.EmptyState
 import com.losmi.findmybus.ui.components.Hairline
 import com.losmi.findmybus.ui.components.Eyebrow
-import com.losmi.findmybus.ui.components.IconSquare
 import com.losmi.findmybus.ui.components.MetricTile
 import com.losmi.findmybus.ui.components.Panel
 import com.losmi.findmybus.ui.components.PrimaryButton
@@ -79,9 +78,7 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
-        ScreenHeader(title = "Overview") {
-            IconSquare(Icons.Filled.Add, contentDescription = "Log a ride", onClick = logAction, filled = true)
-        }
+        ScreenHeader(title = "Overview")
         Spacer(Modifier.height(16.dp))
 
         if (entries.isEmpty()) {
