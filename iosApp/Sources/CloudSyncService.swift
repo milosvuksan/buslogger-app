@@ -52,7 +52,6 @@ final class IOSCloudSyncService: ObservableObject {
     @Published private(set) var email = ""
     @Published private(set) var status = "Local only"
     @Published var message: String?
-    @Published var mergePreview: MergePreview?
 
     let configured: Bool
     let bridge: JournalSyncBridge
@@ -96,20 +95,12 @@ final class IOSCloudSyncService: ObservableObject {
 
     func signIn(email: String, password: String, onChanged: @escaping () -> Void) async {
         do {
-            mergePreview = try await bridge.signIn(email: email, password: password)
+            try await bridge.signIn(email: email, password: password)
             startRealtime()
             onChanged()
         } catch { message = error.localizedDescription }
         refreshState()
     }
-
-    func mergeGuest(onChanged: @escaping () -> Void) async {
-        bridge.mergeGuestData()
-        mergePreview = nil
-        await sync(onChanged: onChanged)
-    }
-
-    func dismissMerge() { mergePreview = nil }
 
     func sync(onChanged: @escaping () -> Void) async {
         do {

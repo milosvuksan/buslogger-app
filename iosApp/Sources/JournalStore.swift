@@ -56,6 +56,22 @@ final class JournalStore: ObservableObject {
         insightsSummary(for: nil)
     }
 
+    /// Ride counts for each of the `days` days ending today, oldest first. Labels are `yyyy-MM-dd`.
+    func dailyActivity(days: Int, today: Date = .now) -> [IOSInsightPoint] {
+        guard days > 0 else { return [] }
+        let calendar = Calendar(identifier: .iso8601)
+        let formatter = ISO8601DateFormatter.entryDateFormatter
+        let counts = allEntries.reduce(into: [String: Int]()) { result, entry in
+            result[String(entry.dateOfSighting.prefix(10)), default: 0] += 1
+        }
+        let end = calendar.startOfDay(for: today)
+        return (0..<days).reversed().compactMap { offset -> IOSInsightPoint? in
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: end) else { return nil }
+            let label = formatter.string(from: date)
+            return IOSInsightPoint(label: label, value: counts[label, default: 0])
+        }
+    }
+
     func insightsSummary(for journalID: String?) -> IOSInsightsSummary {
         let entries = journalEntries(for: journalID)
         let totalLogs = entries.count
@@ -172,6 +188,19 @@ final class JournalStore: ObservableObject {
     func deleteJournal(id: String) {
         journals.removeAll { $0.id == id }
         if selectedJournalID == id { selectedJournalID = journals.first?.id }
+        persist()
+    }
+
+    /// Moves every entry of `sourceID` into `targetID` (skipping ids already there) and removes the source journal.
+    func mergeJournal(id sourceID: String, into targetID: String) {
+        guard sourceID != targetID,
+              let source = journals.first(where: { $0.id == sourceID }),
+              let targetIndex = journals.firstIndex(where: { $0.id == targetID }) else { return }
+        let existingIDs = Set(journals[targetIndex].entries.map(\.id))
+        journals[targetIndex].entries.append(contentsOf: source.entries.filter { !existingIDs.contains($0.id) })
+        journals[targetIndex].entries.sort { $0.dateOfSighting > $1.dateOfSighting }
+        journals.removeAll { $0.id == sourceID }
+        if selectedJournalID == sourceID || selectedJournalID == nil { selectedJournalID = targetID }
         persist()
     }
 

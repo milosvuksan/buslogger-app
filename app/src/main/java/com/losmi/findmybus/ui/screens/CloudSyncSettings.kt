@@ -6,12 +6,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -23,15 +24,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.cloud.AppCloudServices
 import com.losmi.findmybus.cloud.AuthState
 import com.losmi.findmybus.cloud.JournalVersion
-import com.losmi.findmybus.cloud.MergePreview
 import com.losmi.findmybus.cloud.SyncStatus
+import com.losmi.findmybus.ui.components.Eyebrow
+import com.losmi.findmybus.ui.components.Panel
+import com.losmi.findmybus.ui.components.PrimaryButton
+import com.losmi.findmybus.ui.components.TelemetryIcons
+import com.losmi.findmybus.ui.components.telemetryFieldColors
+import com.losmi.findmybus.ui.theme.Tokens
+import com.losmi.findmybus.ui.theme.monoStyle
 import kotlinx.coroutines.launch
 
 @Composable
@@ -49,7 +59,6 @@ fun CloudSyncSettings(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showRegister by remember { mutableStateOf(false) }
-    var mergePreview by remember { mutableStateOf<MergePreview?>(null) }
     var history by remember { mutableStateOf<List<JournalVersion>>(emptyList()) }
     var showHistory by remember { mutableStateOf(false) }
     var conflictRefresh by remember { mutableStateOf(0) }
@@ -57,33 +66,41 @@ fun CloudSyncSettings(
         AppCloudServices.local.conflicts(cloud.activeNamespace)
     }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF2C2C2C)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text("Cloud sync", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Text(statusLabel(status), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+    Panel {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(statusColor(status))
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(statusLabel(status), color = Tokens.TextSoft, style = monoStyle(12, FontWeight.Normal), modifier = Modifier.weight(1f))
             }
 
             if (!AppCloudServices.isConfigured) {
                 Text(
                     "Cloud sync is not configured. Check POCKETBASE_URL in the root .env file.",
-                    color = Color(0xFFFFB74D)
+                    color = Tokens.Warning
                 )
             } else when (val state = auth) {
                 AuthState.Guest -> {
-                    OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Optional. Sign in to back up rides and keep them in sync across devices.",
+                        color = Tokens.TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, colors = telemetryFieldColors(), modifier = Modifier.fillMaxWidth())
                     if (showRegister) {
-                        OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(displayName, { displayName = it }, label = { Text("Display name") }, singleLine = true, colors = telemetryFieldColors(), modifier = Modifier.fillMaxWidth())
                     }
                     OutlinedTextField(
                         password, { password = it }, label = { Text("Password") }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth()
+                        visualTransformation = PasswordVisualTransformation(), colors = telemetryFieldColors(), modifier = Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !busy && email.isNotBlank() && password.length >= 8, onClick = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PrimaryButton(if (showRegister) "Create account" else "Sign in", enabled = !busy && email.isNotBlank() && password.length >= 8, onClick = {
                             busy = true
                             scope.launch {
                                 runCatching {
@@ -92,13 +109,13 @@ fun CloudSyncSettings(
                                         message = "Account created. Check your email, verify it, then sign in."
                                         showRegister = false
                                     } else {
-                                        mergePreview = cloud.signIn(email.trim(), password)
+                                        cloud.signIn(email.trim(), password)
                                         AppCloudServices.startRealtime()
                                         onDataChanged()
                                     }
                                 }.onFailure { message = it.message }.also { busy = false }
                             }
-                        }) { Text(if (showRegister) "Create account" else "Sign in") }
+                        })
                         TextButton(onClick = { showRegister = !showRegister }) { Text(if (showRegister) "Use sign in" else "Create account") }
                     }
                     TextButton(onClick = {
@@ -110,17 +127,17 @@ fun CloudSyncSettings(
                     }) { Text("Forgot password?") }
                 }
                 is AuthState.SignedIn -> {
-                    Text(state.user.email, color = Color.White)
+                    Text(state.user.email, color = Color.White, style = monoStyle(14))
                     if (!state.user.verified) {
-                        Text("Verify your email before syncing.", color = Color(0xFFFFB74D))
+                        Text("Verify your email before syncing.", color = Tokens.Warning)
                         TextButton(onClick = { scope.launch {
                             runCatching { cloud.requestVerification(state.user.email) }
                                 .onSuccess { message = "Verification email requested." }
                                 .onFailure { message = it.message }
                         } }) { Text("Resend verification") }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !busy && state.user.verified, onClick = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PrimaryButton("Sync now", icon = TelemetryIcons.Sync, enabled = !busy && state.user.verified, onClick = {
                             busy = true
                             scope.launch {
                                 runCatching { cloud.sync() }
@@ -128,7 +145,7 @@ fun CloudSyncSettings(
                                     .onFailure { message = it.message }
                                 busy = false
                             }
-                        }) { Text("Sync now") }
+                        })
                         TextButton(onClick = {
                             AppCloudServices.stopRealtime()
                             cloud.signOut()
@@ -147,10 +164,10 @@ fun CloudSyncSettings(
                         }) { Text("Version history") }
                     }
                     if (conflicts.isNotEmpty()) {
-                        Text("Conflicts", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                        Eyebrow("Conflicts · ${conflicts.size}", color = Tokens.Warning)
                         conflicts.forEach { conflict ->
                             Column {
-                                Text("${conflict.entityType}: ${conflict.entityId}", color = Color.White)
+                                Text("${conflict.entityType}: ${conflict.entityId}", color = Tokens.Text, style = monoStyle(12, FontWeight.Normal))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     TextButton(onClick = { scope.launch {
                                         runCatching { cloud.resolveConflict(conflict.id, "local") }
@@ -168,22 +185,9 @@ fun CloudSyncSettings(
                     }
                 }
             }
-            if (busy) CircularProgressIndicator()
-            message?.let { Text(it, color = Color(0xFFFFB74D), style = MaterialTheme.typography.bodySmall) }
+            if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Tokens.Primary, trackColor = Tokens.BorderMuted)
+            message?.let { Text(it, color = Tokens.Warning, style = MaterialTheme.typography.bodySmall) }
         }
-    }
-
-    mergePreview?.let { preview ->
-        AlertDialog(
-            onDismissRequest = { mergePreview = null },
-            title = { Text("Merge local journals?") },
-            text = { Text("This device has ${preview.localJournals} local journal(s); the account has ${preview.cloudJournals}. Merge preserves both sets and deduplicates stable IDs.") },
-            confirmButton = { TextButton(onClick = {
-                cloud.mergeGuestData(); mergePreview = null
-                scope.launch { runCatching { cloud.sync() }; onDataChanged() }
-            }) { Text("Merge") } },
-            dismissButton = { TextButton(onClick = { mergePreview = null }) { Text("Cloud only") } }
-        )
     }
 
     if (showHistory) AlertDialog(
@@ -210,6 +214,14 @@ fun CloudSyncSettings(
         },
         confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Close") } }
     )
+}
+
+private fun statusColor(status: SyncStatus) = when (status) {
+    SyncStatus.Disabled -> Tokens.TextMuted
+    SyncStatus.Idle -> Tokens.PrimaryLight
+    SyncStatus.Syncing -> Tokens.Accent
+    is SyncStatus.Error -> Tokens.Danger
+    is SyncStatus.Synced -> Tokens.Success
 }
 
 private fun statusLabel(status: SyncStatus) = when (status) {

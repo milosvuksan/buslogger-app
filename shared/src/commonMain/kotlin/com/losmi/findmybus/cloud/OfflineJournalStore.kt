@@ -5,6 +5,7 @@ import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.JournalEntry
 import com.losmi.findmybus.model.LineOption
 import com.losmi.findmybus.platform.generateRandomId
+import com.losmi.findmybus.util.JournalMerge
 import kotlin.time.Clock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -24,8 +25,6 @@ data class LocalSettings(
     val busModels: List<String>,
     val revision: Long = 0
 )
-
-data class MergePreview(val localJournals: Int, val cloudJournals: Int)
 
 class OfflineJournalStore(
     private val database: FindMyBusDatabase,
@@ -163,23 +162,19 @@ class OfflineJournalStore(
 
     fun markConflictResolved(id: String, choice: String) = queries.resolveConflict("resolved_$choice", id)
 
-    fun previewMerge(fromNamespace: String, toNamespace: String) = MergePreview(
-        loadJournals(fromNamespace).size,
-        loadJournals(toNamespace).size
-    )
+    fun hasData(namespace: String): Boolean =
+        queries.selectJournals(namespace).executeAsList().isNotEmpty() || queries.selectSettings(namespace).executeAsOneOrNull() != null
 
-    fun mergeNamespace(fromNamespace: String, toNamespace: String) {
-        val existing = loadJournals(toNamespace).associateBy { it.id }
-        val merged = existing.toMutableMap()
-        for (journal in loadJournals(fromNamespace)) {
-            val cloud = merged[journal.id]
-            if (cloud == null || cloud == journal) merged[journal.id] = journal
-            else {
-                val copyId = generateRandomId()
-                merged[copyId] = journal.copy(id = copyId, name = "${journal.name} (local copy)")
-            }
-        }
-        replaceJournals(toNamespace, merged.values.toList(), queueChanges = true)
+    /** Folds [fromNamespace] into [toNamespace] (matching journals are combined, never duplicated) and clears it. */
+    fun mergeNamespace(fromNamespace: String, toNamespace: String) = database.transaction {
+        val merged = JournalMerge.mergeCollections(
+            target = loadJournals(toNamespace),
+            source = loadJournals(fromNamespace),
+            deletedJournalIds = queries.selectDeletedJournalIds(toNamespace).executeAsList().toSet(),
+            deletedEntryIds = queries.selectDeletedEntryIds(toNamespace).executeAsList().toSet(),
+            newId = ::generateRandomId
+        )
+        replaceJournals(toNamespace, merged, queueChanges = true)
         loadSettings(fromNamespace)?.let { local ->
             val remote = loadSettings(toNamespace)
             saveSettings(toNamespace, remote?.copy(
@@ -188,6 +183,7 @@ class OfflineJournalStore(
                 busModels = (remote.busModels + local.busModels).distinct()
             ) ?: local, queueChanges = true)
         }
+        deleteNamespace(fromNamespace)
     }
 
     fun deleteNamespace(namespace: String) = database.transaction {

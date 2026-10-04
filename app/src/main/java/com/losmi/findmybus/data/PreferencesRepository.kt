@@ -54,21 +54,21 @@ class PreferencesRepository(private val context: Context) {
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
                 uri?.let {
                     resolver.openOutputStream(it)?.use { os -> os.write(jsonString.toByteArray()) }
-                    Toast.makeText(context, "Journal exported to Downloads/$fileName", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Collection exported to Downloads/$fileName", Toast.LENGTH_LONG).show()
                 }
             } else {
                 @Suppress("DEPRECATION")
                 val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                 val file = java.io.File(downloadsDir, fileName)
                 file.writeText(jsonString)
-                Toast.makeText(context, "Journal exported to Downloads/$fileName", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Collection exported to Downloads/$fileName", Toast.LENGTH_LONG).show()
             }
         } catch (e: IOException) {
             e.printStackTrace()
-            Toast.makeText(context, "Failed to export journal: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Failed to export collection: ${e.message}", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(context, "Failed to export journal: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Failed to export collection: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -77,7 +77,7 @@ class PreferencesRepository(private val context: Context) {
             JournalCodec.decodeJournal(jsonContent)
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(context, "Failed to import journal: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Failed to import collection: ${e.message}", Toast.LENGTH_LONG).show()
             null
         }
     }

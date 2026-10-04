@@ -9,88 +9,54 @@ struct SettingsTab: View {
     @State private var importError: String?
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Settings")
-                        .font(.system(size: 34, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ScreenHeader(eyebrow: "Configuration", title: "Settings")
+                    .padding(.bottom, 6)
 
-                    CloudSyncCard()
+                SectionLabel(title: "Cloud sync")
+                CloudSyncCard()
 
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Default journal")
-                                .font(.headline.bold())
-                                .foregroundStyle(.white)
-                            Picker("Default journal", selection: Binding(
-                                get: { store.selectedJournalID ?? store.journals.first?.id ?? "" },
-                                set: { store.setDefaultJournal(id: $0) }
-                            )) {
-                                ForEach(store.journals) { journal in
-                                    Text(journal.name).tag(journal.id)
+                if !store.journals.isEmpty {
+                    SectionLabel(title: "Default collection")
+                    Text("New rides go here unless you pick another collection.")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textMuted)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(store.journals) { journal in
+                                Pill(
+                                    text: journal.name,
+                                    selected: journal.id == (store.selectedJournalID ?? store.journals.first?.id),
+                                    count: journal.entries.count
+                                ) {
+                                    store.setDefaultJournal(id: journal.id)
                                 }
-                            }
-                            .pickerStyle(.menu)
-                            .tint(.white)
-                        }
-                    }
-
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Journal management")
-                                .font(.headline.bold())
-                                .foregroundStyle(.white)
-                            Text("Create a fresh journal or import a JSON export from another device.")
-                                .foregroundStyle(AppTheme.textDim)
-                            HStack(spacing: 12) {
-                                Button("Create Another Journal") { showCreateJournal = true }
-                                    .buttonStyle(.borderedProminent)
-                                    .tint(AppTheme.accent)
-                                Button("Import JSON") { showImporter = true }
-                                    .buttonStyle(.bordered)
-                                    .tint(.white)
-                            }
-                        }
-                    }
-
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Custom line presets")
-                                .font(.headline.bold())
-                                .foregroundStyle(.white)
-                            ForEach(store.lineOptions, id: \.self) { option in
-                                HStack {
-                                    Text(option.number)
-                                        .foregroundStyle(AppTheme.accent)
-                                        .fontWeight(.bold)
-                                    Text(option.title)
-                                        .foregroundStyle(.white)
-                                }
-                            }
-                        }
-                    }
-
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Bus models")
-                                .font(.headline.bold())
-                                .foregroundStyle(.white)
-                            FlowLayout(items: store.busModels) { model in
-                                Text(model)
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(AppTheme.panelSoft, in: Capsule())
                             }
                         }
                     }
                 }
-                .padding(20)
+
+                SectionLabel(title: "Collections")
+                HStack(spacing: 10) {
+                    Button { showCreateJournal = true } label: {
+                        Label("New", systemImage: "plus").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                    Button { showImporter = true } label: {
+                        Label("Import JSON", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                }
+
+                presetSections
+
+                footer
             }
-            .background(AppBackground())
+            .padding(.horizontal, 16)
+            .padding(.vertical, 20)
         }
+        .background(AppBackground())
         .sheet(isPresented: $showCreateJournal) {
             JournalEditorSheet(mode: .create)
                 .environmentObject(store)
@@ -117,6 +83,53 @@ struct SettingsTab: View {
         }
     }
 
+    @ViewBuilder
+    private var presetSections: some View {
+        SectionLabel(title: "Line presets")
+        Panel(rows: true) {
+            ForEach(Array(store.lineOptions.enumerated()), id: \.offset) { index, option in
+                HStack(spacing: 10) {
+                    Tag(text: option.number)
+                    Text(option.title)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.text)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                .padding(.vertical, 9)
+                if index < store.lineOptions.count - 1 { Hairline() }
+            }
+        }
+
+        SectionLabel(title: "Bus models")
+        Panel {
+            FlowLayout(items: store.busModels) { model in
+                Tag(text: model, color: AppTheme.textSoft)
+            }
+        }
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Rectangle()
+                .fill(AppTheme.headerLine)
+                .frame(height: 2)
+            HStack {
+                (Text("Lošmi").fontWeight(.heavy) + Text(" Projects"))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("v2.0.1")
+                    .font(.mono(12, .regular))
+                    .foregroundStyle(AppTheme.textMuted)
+                Text("·").foregroundStyle(AppTheme.textMuted)
+                Link("GitHub", destination: URL(string: "https://github.com/milosvuksan/FindMyBusApp")!)
+                    .font(.footnote)
+                    .tint(AppTheme.primaryLight)
+            }
+        }
+        .padding(.top, 24)
+    }
+
     private func handleImport(_ result: Result<URL, Error>) {
         do {
             let url = try result.get()
@@ -134,8 +147,8 @@ struct SettingsTab: View {
                 store.setDefaultJournal(id: selectedID)
             }
             importMessage = imported.importedCount == 1
-                ? "Imported 1 journal from JSON."
-                : "Imported \(imported.importedCount) journals from JSON."
+                ? "Imported 1 collection from JSON."
+                : "Imported \(imported.importedCount) collections from JSON."
         } catch {
             importError = error.localizedDescription
         }
@@ -148,7 +161,7 @@ struct FlowLayout<Item: Hashable, Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            let rows = stride(from: 0, to: items.count, by: 3).map { Array(items[$0..<min($0 + 3, items.count)]) }
+            let rows = stride(from: 0, to: items.count, by: 4).map { Array(items[$0..<min($0 + 4, items.count)]) }
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack {
                     ForEach(row, id: \.self, content: content)

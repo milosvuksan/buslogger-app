@@ -1,307 +1,263 @@
 import SwiftUI
 
+private let fleetSizeEstimate = 450
+private let activityDays = 30
+
 struct HomeTab: View {
     @EnvironmentObject private var store: JournalStore
     @Binding var selection: AppTab
     @Binding var showCreateJournal: Bool
     @Binding var showAddEntry: Bool
 
-    private var topLines: [IOSInsightPoint] {
-        Array(store.insights.topLines.prefix(4))
-    }
-
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Bus Logger")
-                        .font(.system(size: 34, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
-
-                    actionRow
-                    overviewCard
-
-                    sectionHeader("Snapshot", action: store.allEntries.isEmpty ? nil : "Insights") {
-                        selection = .insights
-                    }
-                    statGrid
-
-                    sectionHeader("Momentum", action: store.allEntries.isEmpty ? nil : "Logbook") {
-                        selection = .logbook
-                    }
-                    momentumCard
-
-                    sectionHeader("Route Focus", action: topLines.isEmpty ? nil : "Insights") {
-                        selection = .insights
-                    }
-                    routeFocusSection
-
-                    sectionHeader("Recent Sightings", action: "Open Logbook") {
-                        selection = .logbook
-                    }
-                    recentSightingsSection
-
-                    sectionHeader("Journal Stack")
-                    journalStackSection
+        let stats = store.homeStats
+        let entries = store.allEntries
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ScreenHeader(eyebrow: "Bus Logger", title: "Overview") {
+                    IconSquare(systemName: "plus", label: "Log a ride", filled: true, action: logAction)
                 }
-                .padding(20)
-            }
-            .scrollContentBackground(.hidden)
-            .background(AppBackground())
-            .safeAreaInset(edge: .bottom) {
-                bottomCTA
-            }
-        }
-    }
+                .padding(.bottom, 6)
 
-    private var actionRow: some View {
-        HStack(spacing: 12) {
-            Button("View Insights") {
-                selection = .insights
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(AppTheme.panelSoft)
-            .frame(maxWidth: .infinity)
-
-            Button(store.journals.isEmpty ? "Create Journal" : "Open Logbook") {
-                selection = .logbook
-            }
-            .buttonStyle(.bordered)
-            .tint(.white)
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private var bottomCTA: some View {
-        VStack(spacing: 0) {
-            Divider()
-                .overlay(Color.white.opacity(0.08))
-            Button {
-                if store.journals.isEmpty {
-                    showCreateJournal = true
+                if entries.isEmpty {
+                    EmptyState(
+                        systemImage: "bus",
+                        title: store.journals.isEmpty ? "Start tracking" : "No rides yet",
+                        subtitle: "Log every bus you ride — garage number, line and date. Stats about your choices build up automatically.",
+                        actionTitle: store.journals.isEmpty ? "Create collection" : "Log first ride",
+                        action: logAction
+                    )
                 } else {
-                    showAddEntry = true
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: store.journals.isEmpty ? "square.and.pencil" : "plus.circle.fill")
-                        .font(.title3.bold())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(store.journals.isEmpty ? "Create Journal" : "Log Sighting")
-                            .font(.headline.bold())
-                        Text(store.journals.isEmpty ? "Start your first collection" : "Add a new bus sighting right away")
-                            .font(.caption)
-                            .foregroundStyle(Color.black.opacity(0.72))
+                    heroPanel(stats: stats)
+                    HStack(spacing: 10) {
+                        MetricTile(label: "Buses", value: "\(stats.uniqueBuses)")
+                        MetricTile(label: "Lines", value: "\(stats.uniqueLines)")
+                        MetricTile(
+                            label: "Fleet",
+                            value: "\(stats.coveragePercent)%",
+                            progress: Double(stats.uniqueBuses) / Double(fleetSizeEstimate)
+                        )
                     }
-                    Spacer()
-                    Image(systemName: "arrow.right")
-                        .font(.headline.bold())
+
+                    Button(action: logAction) {
+                        Label("Log a ride", systemImage: "plus")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .padding(.top, 4)
+
+                    picksSection(entries: entries)
+                    recentSection(entries: entries)
+                    collectionsSection(total: entries.count)
                 }
-                .foregroundStyle(Color.black.opacity(0.84))
-                .padding(.horizontal, 18)
-                .padding(.vertical, 16)
-                .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 10)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 20)
+        }
+        .background(AppBackground())
+    }
+
+    private func logAction() {
+        if store.journals.isEmpty {
+            showCreateJournal = true
+        } else {
+            showAddEntry = true
+        }
+    }
+
+    private func heroPanel(stats: IOSHomeStats) -> some View {
+        let activity = store.dailyActivity(days: activityDays)
+        let lastWeek = activity.suffix(7).map(\.value).reduce(0, +)
+        return Panel(highlighted: true) {
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Eyebrow(text: "Total rides")
+                    Text("\(stats.totalLogs)")
+                        .font(.mono(44, .bold))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 6) {
+                    Tag(text: "+\(lastWeek) / 7d", color: lastWeek > 0 ? AppTheme.accent : AppTheme.textMuted)
+                    Text("\(stats.currentStreak)d streak")
+                        .font(.mono(12, .regular))
+                        .foregroundStyle(AppTheme.textMuted)
+                }
+            }
+            ActivityStrip(points: activity)
+                .padding(.top, 16)
+            HStack {
+                Text("\(activityDays)D AGO")
+                Spacer()
+                Text("TODAY")
+            }
+            .font(.mono(10, .regular))
+            .foregroundStyle(AppTheme.textMuted)
+            .padding(.top, 6)
+        }
+    }
+
+    @ViewBuilder
+    private func picksSection(entries: [IOSJournalEntry]) -> some View {
+        let picks = topPicks(entries)
+        if !picks.isEmpty {
+            SectionLabel(title: "Your picks", action: "Stats") { selection = .insights }
+            Panel(rows: true) {
+                ForEach(Array(picks.enumerated()), id: \.offset) { index, pick in
+                    PickRow(pick: pick, total: entries.count, showDivider: index < picks.count - 1)
+                }
+            }
+        }
+    }
+
+    private func recentSection(entries: [IOSJournalEntry]) -> some View {
+        let recent = Array(entries.sorted { $0.dateOfSighting > $1.dateOfSighting }.prefix(6))
+        return Group {
+            SectionLabel(title: "Recent rides", action: "All") { selection = .logbook }
+            Panel(rows: true) {
+                ForEach(Array(recent.enumerated()), id: \.element.id) { index, entry in
+                    RideRow(entry: entry, showDivider: index < recent.count - 1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func collectionsSection(total: Int) -> some View {
+        if store.journals.count > 1 {
+            let journals = store.journals.sorted { $0.entries.count > $1.entries.count }
+            SectionLabel(title: "Collections")
+            Button { selection = .logbook } label: {
+                Panel(rows: true) {
+                    ForEach(Array(journals.enumerated()), id: \.element.id) { index, journal in
+                        CollectionRow(
+                            journal: journal,
+                            isDefault: journal.id == store.selectedJournalID,
+                            total: total,
+                            showDivider: index < journals.count - 1
+                        )
+                    }
+                }
             }
             .buttonStyle(.plain)
-            .background(.ultraThinMaterial)
         }
     }
 
-    private var overviewCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Overview")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.textDim)
-                Text("\(store.homeStats.currentStreak) day streak")
-                    .font(.title.bold())
+    private func topPicks(_ entries: [IOSJournalEntry]) -> [Pick] {
+        func top(_ values: [String]) -> (key: String, value: Int)? {
+            values.filter { !$0.isEmpty }
+                .reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+                .max { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }
+        }
+        var picks: [Pick] = []
+        if let line = top(entries.map(\.lineNumber)) {
+            picks.append(Pick(label: "Favourite line", value: line.key, count: line.value))
+        }
+        if let model = top(entries.map(\.effectiveModel).filter { $0 != "Unknown" }) {
+            picks.append(Pick(label: "Favourite model", value: model.key, count: model.value))
+        }
+        if let bus = top(entries.map(\.garageNumber)), bus.value > 1 {
+            picks.append(Pick(label: "Most ridden bus", value: "#\(bus.key)", count: bus.value))
+        }
+        return picks
+    }
+}
+
+private struct Pick {
+    let label: String
+    let value: String
+    let count: Int
+}
+
+private struct PickRow: View {
+    let pick: Pick
+    let total: Int
+    let showDivider: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(pick.label)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textMuted)
+                    Text(pick.value)
+                        .font(.mono(16))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("\(pick.count)×")
+                        .font(.mono(14))
+                        .foregroundStyle(.white)
+                    Text("\(pick.count * 100 / max(total, 1))%")
+                        .font(.mono(11, .regular))
+                        .foregroundStyle(AppTheme.textMuted)
+                }
+            }
+            .padding(.vertical, 10)
+            if showDivider { Hairline() }
+        }
+    }
+}
+
+/// One ride on a single line: `1043  [7A]  BMC ........ 2026-03-01`.
+struct RideRow: View {
+    let entry: IOSJournalEntry
+    let showDivider: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(entry.garageNumber)
+                    .font(.mono(16, .bold))
                     .foregroundStyle(.white)
-                Text("Coverage sits at \(store.homeStats.coveragePercent)% with \(store.homeStats.uniqueBuses) unique buses logged and \(store.homeStats.repeatRatePercent)% repeat activity.")
-                    .foregroundStyle(AppTheme.textDim)
-            }
-        }
-    }
-
-    private var statGrid: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                statCard("Total logs", value: "\(store.homeStats.totalLogs)", note: "Across all journals", accent: AppTheme.accent)
-                statCard("Unique buses", value: "\(store.homeStats.uniqueBuses)", note: "Distinct garage numbers", accent: AppTheme.mint)
-            }
-            HStack(spacing: 12) {
-                statCard("Fleet coverage", value: "\(store.homeStats.coveragePercent)%", note: "Estimated archive progress", accent: .blue)
-                statCard("Top month", value: store.homeStats.busiestMonthLabel, note: "\(store.homeStats.busiestMonthCount) sightings", accent: .yellow)
-            }
-        }
-    }
-
-    private var momentumCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 14) {
-                momentumRow("Current streak", value: "\(store.homeStats.currentStreak) day\(store.homeStats.currentStreak == 1 ? "" : "s")", note: "Keep logging on consecutive dates")
-                momentumRow("Repeat rate", value: "\(store.homeStats.repeatRatePercent)%", note: "How often sightings revisit a logged bus")
-                momentumRow("Line coverage", value: "\(store.homeStats.uniqueLines)", note: "Distinct routes documented")
-            }
-        }
-    }
-
-    private var routeFocusSection: some View {
-        Group {
-            if topLines.isEmpty {
-                emptyCard(title: "No route data yet", subtitle: "Add line numbers when logging sightings to unlock route trends.")
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(topLines) { point in
-                            GlassCard {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(point.label)
-                                        .font(.title2.bold())
-                                        .foregroundStyle(.white)
-                                    Text("\(point.value) logs")
-                                        .foregroundStyle(AppTheme.accentSoft)
-                                        .font(.headline.weight(.bold))
-                                    Text("Most-seen route")
-                                        .foregroundStyle(AppTheme.textDim)
-                                        .font(.footnote)
-                                }
-                                .frame(width: 132, alignment: .leading)
-                            }
-                            .frame(width: 164)
-                        }
-                    }
+                    .frame(minWidth: 52, alignment: .leading)
+                if !entry.lineNumber.isEmpty {
+                    Tag(text: entry.lineNumber)
                 }
-            }
-        }
-    }
-
-    private var recentSightingsSection: some View {
-        Group {
-            if store.allEntries.isEmpty {
-                emptyCard(title: "Nothing logged yet", subtitle: "Create a journal and start saving bus sightings manually.")
-            } else {
-                VStack(spacing: 10) {
-                    ForEach(store.allEntries.sorted { $0.dateOfSighting > $1.dateOfSighting }.prefix(5)) { entry in
-                        GlassCard {
-                            HStack(alignment: .top, spacing: 12) {
-                                BusLogoView(assetName: entry.logoAssetName, size: 52)
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(entry.garageNumber)
-                                        .font(.title3.bold())
-                                        .foregroundStyle(.white)
-                                    Text(entryLine(entry))
-                                        .foregroundStyle(AppTheme.accent)
-                                    Text([entry.effectiveModel, entry.busSize, entry.dateOfSighting].filter { !$0.isEmpty }.joined(separator: " · "))
-                                        .font(.footnote)
-                                        .foregroundStyle(AppTheme.textDim)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var journalStackSection: some View {
-        Group {
-            if store.journals.isEmpty {
-                emptyCard(title: "No journals", subtitle: "Create your first journal to separate school lines, depots, or special finds.")
-            } else {
-                VStack(spacing: 10) {
-                    ForEach(store.journals.sorted { $0.entries.count > $1.entries.count }) { journal in
-                        GlassCard {
-                            HStack(alignment: .top) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(journal.name)
-                                        .font(.headline.bold())
-                                        .foregroundStyle(.white)
-                                    Text("\(journal.entries.count) logs")
-                                        .font(.footnote)
-                                        .foregroundStyle(AppTheme.textDim)
-                                }
-                                Spacer()
-                                if journal.id == store.selectedJournalID {
-                                    Text("Default")
-                                        .font(.caption.bold())
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(AppTheme.accent.opacity(0.18), in: Capsule())
-                                        .foregroundStyle(AppTheme.accent)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func statCard(_ title: String, value: String, note: String, accent: Color) -> some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(value)
-                    .font(.title2.bold())
-                    .foregroundStyle(accent)
-                Text(title)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(.white)
-                Text(note)
+                Text(entry.effectiveModel == "Unknown" ? entry.lineTitle : entry.effectiveModel)
                     .font(.caption)
-                    .foregroundStyle(AppTheme.textDim)
+                    .foregroundStyle(AppTheme.textMuted)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Text(entry.dateOfSighting)
+                    .font(.mono(12, .regular))
+                    .foregroundStyle(AppTheme.textSoft)
             }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func sectionHeader(_ title: String, action: String? = nil, handler: (() -> Void)? = nil) -> some View {
-        HStack {
-            Text(title)
-                .font(.title3.bold())
-                .foregroundStyle(.white)
-            Spacer()
-            if let action, let handler {
-                Button(action, action: handler)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppTheme.accentSoft)
-            }
+            .padding(.vertical, 11)
+            if showDivider { Hairline() }
         }
     }
+}
 
-    private func momentumRow(_ title: String, value: String, note: String) -> some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .foregroundStyle(AppTheme.textDim)
+private struct CollectionRow: View {
+    let journal: IOSJournal
+    let isDefault: Bool
+    let total: Int
+    let showDivider: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(isDefault ? AppTheme.accent : AppTheme.border)
+                    .frame(width: 8, height: 8)
+                Text(journal.name)
                     .font(.subheadline)
-                Text(note)
+                    .foregroundStyle(AppTheme.text)
+                    .lineLimit(1)
+                Spacer()
+                Text("\(journal.entries.count)")
+                    .font(.mono(13))
                     .foregroundStyle(.white)
-                    .font(.footnote)
+                Text("\(journal.entries.count * 100 / max(total, 1))%")
+                    .font(.mono(11, .regular))
+                    .foregroundStyle(AppTheme.textMuted)
             }
-            Spacer()
-            Text(value)
-                .foregroundStyle(AppTheme.accent)
-                .font(.headline.bold())
+            .padding(.vertical, 11)
+            if showDivider { Hairline() }
         }
-    }
-
-    private func emptyCard(title: String, subtitle: String) -> some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.headline.bold())
-                    .foregroundStyle(.white)
-                Text(subtitle)
-                    .foregroundStyle(AppTheme.textDim)
-            }
-        }
-    }
-
-    private func entryLine(_ entry: IOSJournalEntry) -> String {
-        let line = [entry.lineNumber, entry.lineTitle].filter { !$0.isEmpty }.joined(separator: " • ")
-        return line.isEmpty ? "Manual entry" : line
     }
 }

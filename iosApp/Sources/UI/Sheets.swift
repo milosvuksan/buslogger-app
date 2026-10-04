@@ -14,10 +14,16 @@ struct JournalEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Journal name", text: $name)
+                Section {
+                    TextField("Collection name", text: $name)
+                } footer: {
+                    Text("Rides are grouped into collections. Most people only need one.")
+                }
+                .listRowBackground(AppTheme.surface)
             }
             .scrollContentBackground(.hidden)
             .background(AppBackground())
+            .tint(AppTheme.primaryLight)
             .navigationTitle(modeTitle)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -42,8 +48,8 @@ struct JournalEditorSheet: View {
 
     private var modeTitle: String {
         switch mode {
-        case .create: return "Create Journal"
-        case .rename: return "Rename Journal"
+        case .create: return "New collection"
+        case .rename: return "Rename collection"
         }
     }
 
@@ -76,8 +82,9 @@ struct EntryEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Entry") {
-                    TextField("Garage Number", text: $garageNumber)
+                Section {
+                    TextField("Garage number", text: $garageNumber)
+                        .font(.mono(17))
                         .keyboardType(.numberPad)
                     Picker("Line", selection: $selectedLineOption) {
                         Text("Custom / Unknown").tag("")
@@ -91,32 +98,37 @@ struct EntryEditorSheet: View {
                         lineTitle = store.lineTitle(for: newValue) ?? lineTitle
                     })
 
-                    TextField("Line Number", text: $lineNumber)
-                    TextField("Line Title", text: $lineTitle)
-                    Picker("Bus Model", selection: $busModel) {
+                    TextField("Line number", text: $lineNumber)
+                    TextField("Line name", text: $lineTitle)
+                    Picker("Model", selection: $busModel) {
                         Text("Unknown").tag("")
                         ForEach(store.busModels, id: \.self) { model in
                             Text(model).tag(model)
                         }
                     }
-                    Picker("Bus Size", selection: $busSize) {
+                    Picker("Size", selection: $busSize) {
                         Text("Unknown").tag("")
                         Text("Single").tag("Single")
                         Text("Double").tag("Double")
                     }
-                    DatePicker("Date of Sighting", selection: $sightingDate, displayedComponents: .date)
+                    DatePicker("Date", selection: $sightingDate, displayedComponents: .date)
                         .datePickerStyle(.graphical)
                 }
+                .listRowBackground(AppTheme.surface)
 
                 if case let .edit(journalID, entry) = mode {
                     Section {
-                        Button("Delete Entry", role: .destructive) {
+                        Button("Delete ride", role: .destructive) {
                             store.deleteEntry(journalID: journalID, entryID: entry.id)
                             dismiss()
                         }
                     }
+                    .listRowBackground(AppTheme.surface)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .tint(AppTheme.primaryLight)
             .navigationTitle(title)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -133,8 +145,8 @@ struct EntryEditorSheet: View {
 
     private var title: String {
         switch mode {
-        case .create: return "Log Sighting"
-        case .edit: return "Edit Sighting"
+        case .create: return "Log ride"
+        case .edit: return "Edit ride"
         }
     }
 

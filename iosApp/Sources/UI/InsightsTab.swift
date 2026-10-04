@@ -8,10 +8,6 @@ struct InsightsTab: View {
         store.insightsSummary(for: selectedScope == "all" ? nil : selectedScope)
     }
 
-    private var hasJournals: Bool {
-        !store.journals.isEmpty
-    }
-
     private var scopedEntriesAreEmpty: Bool {
         selectedScope == "all"
             ? store.allEntries.isEmpty
@@ -19,204 +15,168 @@ struct InsightsTab: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Insights")
-                        .font(.system(size: 34, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ScreenHeader(eyebrow: "Analytics", title: "Stats")
+                    .padding(.bottom, 6)
 
-                    Text("Fleet patterns, route concentration, and logging cadence from your saved journals.")
-                        .foregroundStyle(AppTheme.textDim)
-
+                if store.journals.count > 1 {
                     scopePicker
-
-                    if !hasJournals {
-                        emptyPanel(
-                            title: "No journals available",
-                            subtitle: "Create a journal and log a few sightings to unlock logger statistics."
-                        )
-                    } else if scopedEntriesAreEmpty {
-                        emptyPanel(
-                            title: "No sightings in this scope",
-                            subtitle: "Add entries to see trends for routes, models, months, and repeat sightings."
-                        )
-                    } else {
-                        summaryCards
-                        highlightsCard
-                        sizeMixCard
-
-                        if !summary.topLines.isEmpty {
-                            rankedCard(title: "Most logged routes", rows: summary.topLines)
-                        }
-                        if !summary.topModels.isEmpty {
-                            rankedCard(title: "Most logged models", rows: summary.topModels)
-                        }
-                        if !summary.garageRanges.isEmpty {
-                            rankedCard(title: "Garage number ranges", rows: summary.garageRanges)
-                        }
-                        if summary.weekdayActivity.contains(where: { $0.value > 0 }) {
-                            rankedCard(title: "Activity by weekday", rows: summary.weekdayActivity)
-                        }
-                        if !summary.monthlyActivity.isEmpty {
-                            rankedCard(title: "Monthly cadence", rows: summary.monthlyActivity)
-                        }
-                    }
+                        .padding(.bottom, 6)
                 }
-                .padding(20)
+
+                if store.journals.isEmpty {
+                    EmptyState(
+                        systemImage: "chart.bar.xaxis",
+                        title: "No data yet",
+                        subtitle: "Log a few rides and this page turns them into stats about the buses and lines you pick."
+                    )
+                } else if scopedEntriesAreEmpty {
+                    EmptyState(
+                        systemImage: "chart.bar.xaxis",
+                        title: "No rides in this collection",
+                        subtitle: "Pick another collection or log a ride to see its breakdown."
+                    )
+                } else {
+                    StatsContent(summary: summary)
+                }
             }
-            .background(AppBackground())
+            .padding(.horizontal, 16)
+            .padding(.vertical, 20)
         }
+        .background(AppBackground())
     }
 
     private var scopePicker: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Scope")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.textDim)
-                Picker("Scope", selection: $selectedScope) {
-                    Text("All journals").tag("all")
-                    ForEach(store.journals) { journal in
-                        Text(journal.name).tag(journal.id)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Pill(text: "All", selected: selectedScope == "all", count: store.allEntries.count) {
+                    selectedScope = "all"
+                }
+                ForEach(store.journals) { journal in
+                    Pill(text: journal.name, selected: selectedScope == journal.id, count: journal.entries.count) {
+                        selectedScope = journal.id
                     }
                 }
-                .pickerStyle(.menu)
-                .tint(.white)
+            }
+        }
+    }
+}
+
+private struct StatsContent: View {
+    let summary: IOSInsightsSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            kpiGrid
+            linesSection
+            if !summary.topModels.isEmpty {
+                SectionLabel(title: "Model choices")
+                Panel { rankedRows(summary.topModels, color: AppTheme.accent) }
+            }
+            sizeSection
+            if summary.weekdayActivity.contains(where: { $0.value > 0 }) {
+                SectionLabel(title: "Weekly rhythm")
+                Panel { ColumnChart(points: summary.weekdayActivity) }
+            }
+            monthlySection
+            if !summary.garageRanges.isEmpty {
+                SectionLabel(title: "Fleet ranges")
+                Panel { rankedRows(summary.garageRanges, color: AppTheme.primaryLight) }
+            }
+            SectionLabel(title: "Records")
+            Panel(rows: true) {
+                KeyValueRow(key: "Busiest month", value: summary.busiestMonthLabel, note: "\(summary.busiestMonthCount) rides")
+                KeyValueRow(key: "Top model", value: summary.topModelLabel, note: "\(summary.topModelCount) rides")
+                KeyValueRow(key: "Longest break", value: "\(summary.longestGapDays) days", note: "between two ride dates", showDivider: false)
             }
         }
     }
 
-    private var summaryCards: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                metricCard(title: "Unique buses", value: "\(summary.uniqueBuses)")
-                metricCard(title: "Total logs", value: "\(summary.totalLogs)")
+    private var kpiGrid: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                MetricTile(label: "Rides", value: "\(summary.totalLogs)", caption: "logged")
+                MetricTile(label: "Buses", value: "\(summary.uniqueBuses)", caption: "distinct garage no.")
             }
-            HStack(spacing: 12) {
-                metricCard(title: "Current streak", value: "\(summary.currentStreak)")
-                metricCard(title: "Repeat rate", value: "\(summary.repeatRatePercent)%")
-            }
-        }
-    }
-
-    private var highlightsCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Highlights")
-                    .font(.headline.bold())
-                    .foregroundStyle(.white)
-                insightLine("Top route", value: summary.topLineLabel, note: "\(summary.topLineCount) sightings")
-                insightLine("Top model", value: summary.topModelLabel, note: "\(summary.topModelCount) sightings")
-                insightLine("Busiest month", value: summary.busiestMonthLabel, note: "\(summary.busiestMonthCount) sightings")
-                insightLine("Longest break", value: "\(summary.longestGapDays) days", note: "Largest gap between logged dates")
+            HStack(spacing: 10) {
+                MetricTile(
+                    label: "Repeat rate",
+                    value: "\(summary.repeatRatePercent)%",
+                    progress: Double(summary.repeatRatePercent) / 100
+                )
+                MetricTile(
+                    label: "Streak",
+                    value: "\(summary.currentStreak)d",
+                    caption: "consecutive days",
+                    valueColor: summary.currentStreak > 1 ? AppTheme.accent : .white
+                )
             }
         }
     }
 
-    private var sizeMixCard: some View {
-        let unknownCount = max(summary.totalLogs - summary.singleBuses - summary.doubleBuses, 0)
-        let rows = [
-            ("Single", summary.singleBuses, AppTheme.accent),
-            ("Double", summary.doubleBuses, AppTheme.mint),
-            ("Unknown", unknownCount, Color.blue)
-        ].filter { $0.1 > 0 }
-
-        return GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Bus size mix")
-                    .font(.headline.bold())
-                    .foregroundStyle(.white)
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                    chartRow(label: row.0, value: row.1, total: max(summary.totalLogs, 1), color: row.2)
-                }
-            }
-        }
-    }
-
-    private func metricCard(title: String, value: String) -> some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(value)
-                    .font(.title2.bold())
-                    .foregroundStyle(AppTheme.accent)
-                Text(title)
-                    .font(.caption.bold())
-                    .foregroundStyle(.white)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func rankedCard(title: String, rows: [IOSInsightPoint]) -> some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title)
-                    .font(.headline.bold())
-                    .foregroundStyle(.white)
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    chartRow(
-                        label: row.label,
-                        value: row.value,
-                        total: max(rows.first?.value ?? 1, 1),
-                        color: index.isMultiple(of: 2) ? AppTheme.accent : AppTheme.mint
-                    )
-                }
-            }
-        }
-    }
-
-    private func chartRow(label: String, value: Int, total: Int, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(label)
-                    .foregroundStyle(.white)
-                Spacer()
-                Text("\(value)")
-                    .foregroundStyle(color)
-                    .fontWeight(.bold)
-            }
-            GeometryReader { proxy in
-                Capsule()
-                    .fill(AppTheme.panelSoft)
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(color)
-                            .frame(width: max(20, proxy.size.width * CGFloat(value) / CGFloat(max(total, 1))))
+    @ViewBuilder
+    private var linesSection: some View {
+        if !summary.topLines.isEmpty {
+            SectionLabel(title: "Line choices")
+            Panel {
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Eyebrow(text: "Most ridden", color: AppTheme.textMuted)
+                        Text("Line \(summary.topLineLabel)")
+                            .font(.mono(22, .bold))
+                            .foregroundStyle(.white)
                     }
+                    Spacer()
+                    Tag(text: "\(summary.topLineCount * 100 / max(summary.totalLogs, 1))% of rides")
+                }
+                .padding(.bottom, 10)
+                rankedRows(summary.topLines, color: AppTheme.primary, prefix: "Line ")
             }
-            .frame(height: 10)
         }
     }
 
-    private func insightLine(_ title: String, value: String, note: String) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+    @ViewBuilder
+    private var sizeSection: some View {
+        if summary.singleBuses + summary.doubleBuses > 0 {
+            let unknown = max(summary.totalLogs - summary.singleBuses - summary.doubleBuses, 0)
+            SectionLabel(title: "Bus size")
+            Panel {
+                SegmentedBar(segments: [
+                    Segment(label: "Single", value: summary.singleBuses, color: AppTheme.primary),
+                    Segment(label: "Double", value: summary.doubleBuses, color: AppTheme.accent),
+                    Segment(label: "Unknown", value: unknown, color: AppTheme.border)
+                ])
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var monthlySection: some View {
+        if !summary.monthlyActivity.isEmpty {
+            let months = summary.monthlyActivity.suffix(12).map { IOSInsightPoint(label: shortMonthLabel($0.label), value: $0.value) }
+            SectionLabel(title: "Monthly volume")
+            Panel {
+                ColumnChart(points: months)
+                Text("Dashed line = average · \(months.count) most recent active months")
                     .font(.caption)
-                    .foregroundStyle(AppTheme.textDim)
-                Text(note)
-                    .font(.footnote)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.textMuted)
+                    .padding(.top, 8)
             }
-            Spacer()
-            Text(value)
-                .foregroundStyle(AppTheme.accent)
-                .font(.subheadline.bold())
         }
     }
 
-    private func emptyPanel(title: String, subtitle: String) -> some View {
-        GlassCard {
-            VStack(alignment: .center, spacing: 8) {
-                Text(title)
-                    .font(.headline.bold())
-                    .foregroundStyle(.white)
-                Text(subtitle)
-                    .foregroundStyle(AppTheme.textDim)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
+    private func rankedRows(_ points: [IOSInsightPoint], color: Color, prefix: String = "") -> some View {
+        let maxValue = points.map(\.value).max() ?? 0
+        return ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+            ShareRow(
+                rank: index + 1,
+                label: prefix + point.label,
+                value: point.value,
+                total: summary.totalLogs,
+                maxValue: maxValue,
+                color: color
+            )
         }
     }
 }

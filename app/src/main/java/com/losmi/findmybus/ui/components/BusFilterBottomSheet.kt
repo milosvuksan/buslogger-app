@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.losmi.findmybus.ui.theme.Tokens
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,12 +30,12 @@ import com.losmi.findmybus.model.BusFilterState
 import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.LoggedFilter
 
-private val DarkSurface = Color(0xFF1A1A2E)
-private val AccentBlue = Color(0xFF4169E1)
-private val AccentOrange = Color(0xFFF39C12)
-private val CardBg = Color(0xFF232340)
-private val ChipSelectedBg = Color(0xFF4169E1)
-private val ChipUnselectedBg = Color(0xFF2A2A3E)
+private val DarkSurface = Tokens.Surface
+private val AccentBlue = Tokens.Primary
+private val AccentOrange = Tokens.PrimaryLight
+private val CardBg = Tokens.SurfaceAlt
+private val ChipSelectedBg = Tokens.Primary
+private val ChipUnselectedBg = Tokens.Bg
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -128,13 +129,13 @@ fun BusFilterBottomSheet(
             OutlinedTextField(
                 value = filterState.searchQuery,
                 onValueChange = { onFilterChange(filterState.copy(searchQuery = it)) },
-                placeholder = { Text("Search by garage, line, or name...", color = Color(0xFF6A6A8A)) },
+                placeholder = { Text("Search by garage, line, or name...", color = Tokens.TextMuted) },
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = AccentBlue,
-                    unfocusedBorderColor = Color(0xFF3A3A5A),
+                    unfocusedBorderColor = Tokens.Border,
                     cursorColor = AccentBlue,
                     focusedContainerColor = CardBg,
                     unfocusedContainerColor = CardBg
@@ -143,7 +144,7 @@ fun BusFilterBottomSheet(
                 trailingIcon = {
                     if (filterState.searchQuery.isNotBlank()) {
                         IconButton(onClick = { onFilterChange(filterState.copy(searchQuery = "")) }) {
-                            Icon(Icons.Filled.Close, "Clear", tint = Color(0xFF6A6A8A), modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Close, "Clear", tint = Tokens.TextMuted, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -217,7 +218,7 @@ fun BusFilterBottomSheet(
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     label,
-                                    color = if (isSelected) Color.White else Color(0xFFAAAAAA),
+                                    color = if (isSelected) Color.White else Tokens.TextSoft,
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                                 )
                             }
@@ -246,7 +247,7 @@ fun BusFilterBottomSheet(
                                 Icon(
                                     Icons.Filled.Place,
                                     "Location",
-                                    tint = if (filterState.proximityEnabled) AccentBlue else Color(0xFF6A6A8A),
+                                    tint = if (filterState.proximityEnabled) AccentBlue else Tokens.TextMuted,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -267,8 +268,8 @@ fun BusFilterBottomSheet(
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = AccentBlue,
-                                    uncheckedThumbColor = Color(0xFF6A6A8A),
-                                    uncheckedTrackColor = Color(0xFF2A2A3E)
+                                    uncheckedThumbColor = Tokens.TextMuted,
+                                    uncheckedTrackColor = Tokens.Bg
                                 )
                             )
                         }
@@ -288,15 +289,15 @@ fun BusFilterBottomSheet(
                                 colors = SliderDefaults.colors(
                                     thumbColor = AccentBlue,
                                     activeTrackColor = AccentBlue,
-                                    inactiveTrackColor = Color(0xFF3A3A5A)
+                                    inactiveTrackColor = Tokens.Border
                                 )
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("0.5 km", color = Color(0xFF6A6A8A), fontSize = 11.sp)
-                                Text("10 km", color = Color(0xFF6A6A8A), fontSize = 11.sp)
+                                Text("0.5 km", color = Tokens.TextMuted, fontSize = 11.sp)
+                                Text("10 km", color = Tokens.TextMuted, fontSize = 11.sp)
                             }
 
                             if (!locationPermissions.allPermissionsGranted) {
@@ -351,7 +352,7 @@ fun BusFilterBottomSheet(
                                 },
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = AccentBlue,
-                                    uncheckedColor = Color(0xFF6A6A8A)
+                                    uncheckedColor = Tokens.TextMuted
                                 )
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -359,7 +360,7 @@ fun BusFilterBottomSheet(
                         }
 
                         if (!filterState.excludeAllJournals) {
-                            HorizontalDivider(color = Color(0xFF3A3A5A), modifier = Modifier.padding(vertical = 4.dp))
+                            HorizontalDivider(color = Tokens.Border, modifier = Modifier.padding(vertical = 4.dp))
 
                             journals.forEach { journal ->
                                 Row(
@@ -385,7 +386,7 @@ fun BusFilterBottomSheet(
                                         },
                                         colors = CheckboxDefaults.colors(
                                             checkedColor = AccentBlue,
-                                            uncheckedColor = Color(0xFF6A6A8A)
+                                            uncheckedColor = Tokens.TextMuted
                                         )
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -393,7 +394,7 @@ fun BusFilterBottomSheet(
                                         Text(journal.name, color = Color.White, style = MaterialTheme.typography.bodyMedium)
                                         Text(
                                             "${journal.entries.size} entr${if (journal.entries.size == 1) "y" else "ies"}",
-                                            color = Color(0xFF6A6A8A),
+                                            color = Tokens.TextMuted,
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
@@ -500,7 +501,7 @@ fun BusFilterBottomSheet(
 private fun FilterSectionHeader(title: String) {
     Text(
         title,
-        color = Color(0xFFAAAAAA),
+        color = Tokens.TextSoft,
         style = MaterialTheme.typography.labelLarge.copy(
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.5.sp
@@ -527,14 +528,14 @@ private fun FilterChipCustom(
         ) {
             Text(
                 label,
-                color = if (selected) Color.White else Color(0xFFAAAAAA),
+                color = if (selected) Color.White else Tokens.TextSoft,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 maxLines = 1
             )
             if (subtitle.isNotBlank()) {
                 Text(
                     subtitle,
-                    color = if (selected) Color(0xCCFFFFFF) else Color(0xFF6A6A8A),
+                    color = if (selected) Color(0xCCFFFFFF) else Tokens.TextMuted,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -556,7 +557,7 @@ fun FilterBar(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenFilter),
-        color = if (activeCount > 0) Color(0xFF232340) else Color.Transparent,
+        color = if (activeCount > 0) Tokens.SurfaceAlt else Color.Transparent,
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(
@@ -568,19 +569,19 @@ fun FilterBar(
                 Icon(
                     painter = androidx.compose.ui.res.painterResource(id = android.R.drawable.ic_menu_sort_by_size),
                     contentDescription = "Filter",
-                    tint = if (activeCount > 0) Color(0xFF4169E1) else Color(0xFF6A6A8A),
+                    tint = if (activeCount > 0) Tokens.Primary else Tokens.TextMuted,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     if (activeCount > 0) "$activeCount filter${if (activeCount > 1) "s" else ""} active" else "Tap to filter",
-                    color = if (activeCount > 0) Color.White else Color(0xFF6A6A8A),
+                    color = if (activeCount > 0) Color.White else Tokens.TextMuted,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
             Text(
                 if (activeCount > 0) "Edit" else "Filter",
-                color = Color(0xFF4169E1),
+                color = Tokens.Primary,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
             )
         }

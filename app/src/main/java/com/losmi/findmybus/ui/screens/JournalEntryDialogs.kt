@@ -1,6 +1,5 @@
 package com.losmi.findmybus.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -36,15 +34,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.data.PreferencesRepository
+import com.losmi.findmybus.ui.components.Eyebrow
+import com.losmi.findmybus.ui.components.telemetryFieldColors
+import com.losmi.findmybus.ui.theme.Tokens
 import com.losmi.findmybus.model.JournalEntry
 import com.losmi.findmybus.util.sanitizeGarageNumber
 import com.losmi.findmybus.platform.currentDateIsoString
 
-private val DialogPanel = Color(0xFF11243A)
-private val DialogPanelSoft = Color(0xFF17304B)
-private val DialogAccent = Color(0xFFFF8A3D)
-private val DialogTextDim = Color(0xFFA7B6C9)
-private val DialogDanger = Color(0xFFB94151)
+private val DialogPanel = Tokens.Surface
+private val DialogAccent = Tokens.Primary
+private val DialogTextDim = Tokens.TextMuted
+private val DialogDanger = Tokens.Danger
 
 @Composable
 fun AddEntryDialog(
@@ -109,11 +109,11 @@ fun AddEntryDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DialogPanel,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(16.dp),
         title = {
             DialogTitle(
-                title = "Log sighting",
-                subtitle = "Capture the bus, route, model, and date in one place."
+                title = "Log ride",
+                subtitle = "Garage number is all you need — model and size autofill from earlier rides."
             )
         },
         text = {
@@ -121,34 +121,34 @@ fun AddEntryDialog(
                 DialogTextField(
                     value = garageNumber,
                     onValueChange = { garageNumber = sanitizeGarageNumber(it); hasAutoFilled = false },
-                    label = "Garage Number *",
+                    label = "Garage number *",
                     modifier = Modifier.onFocusChanged { if (!it.isFocused) performAutofill() }
                 )
                 DropdownFieldWithCustom(
                     value = lineNumber,
                     onValueChange = { lineNumber = it },
-                    label = "Line Number",
+                    label = "Line",
                     options = lineOptions.map { "${it.number} - ${it.title}" },
                     onOptionSelected = { idx -> lineNumber = lineOptions[idx].number; lineTitle = lineOptions[idx].title }
                 )
                 DropdownFieldWithCustom(
                     value = lineTitle,
                     onValueChange = { lineTitle = it },
-                    label = "Line Title",
+                    label = "Line name",
                     options = lineOptions.map { "${it.number} - ${it.title}" },
                     onOptionSelected = { idx -> lineNumber = lineOptions[idx].number; lineTitle = lineOptions[idx].title }
                 )
                 DropdownFieldWithCustom(
                     value = busModel,
                     onValueChange = { busModel = it },
-                    label = "Bus Model",
+                    label = "Model",
                     options = busModelOptions,
                     onOptionSelected = { idx -> busModel = busModelOptions[idx] }
                 )
                 Box(modifier = Modifier.fillMaxWidth()) {
                     DialogReadOnlyField(
                         value = busSize,
-                        label = "Bus Size",
+                        label = "Size",
                         onClick = { busSizeExpanded.value = true }
                     )
                     DropdownMenu(expanded = busSizeExpanded.value, onDismissRequest = { busSizeExpanded.value = false }) {
@@ -160,14 +160,14 @@ fun AddEntryDialog(
                 DialogTextField(
                     value = dateOfSighting,
                     onValueChange = { dateOfSighting = it },
-                    label = "Date of Sighting",
+                    label = "Date",
                     placeholder = "yyyy-MM-dd"
                 )
             }
         },
         confirmButton = {
             DialogActionRow(
-                confirmLabel = "Add Entry",
+                confirmLabel = "Log ride",
                 dismissLabel = "Cancel",
                 confirmEnabled = garageNumber.isNotBlank(),
                 onConfirm = { handleConfirm() },
@@ -205,8 +205,8 @@ fun EditEntryDialog(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = DialogPanel,
-            shape = RoundedCornerShape(28.dp),
-            title = { DialogTitle("Delete entry", "Remove this sighting from the logbook.") },
+            shape = RoundedCornerShape(16.dp),
+            title = { DialogTitle("Delete ride", "Remove this ride from your log.") },
             text = { Text("This action cannot be undone.", color = DialogTextDim) },
             confirmButton = {
                 DialogActionRow(
@@ -226,39 +226,39 @@ fun EditEntryDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DialogPanel,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(16.dp),
         title = {
             DialogTitle(
-                title = "Edit sighting",
-                subtitle = "Refine the bus details or clean up an older record."
+                title = "Edit ride",
+                subtitle = "Fix the bus details or the date of this ride."
             )
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DialogTextField(value = garageNumber, onValueChange = { garageNumber = sanitizeGarageNumber(it) }, label = "Garage Number *")
+                DialogTextField(value = garageNumber, onValueChange = { garageNumber = sanitizeGarageNumber(it) }, label = "Garage number *")
                 DropdownFieldWithCustom(
                     value = lineNumber,
                     onValueChange = { lineNumber = it },
-                    label = "Line Number",
+                    label = "Line",
                     options = lineOptions.map { "${it.number} - ${it.title}" },
                     onOptionSelected = { idx -> lineNumber = lineOptions[idx].number; lineTitle = lineOptions[idx].title }
                 )
                 DropdownFieldWithCustom(
                     value = lineTitle,
                     onValueChange = { lineTitle = it },
-                    label = "Line Title",
+                    label = "Line name",
                     options = lineOptions.map { "${it.number} - ${it.title}" },
                     onOptionSelected = { idx -> lineNumber = lineOptions[idx].number; lineTitle = lineOptions[idx].title }
                 )
                 DropdownFieldWithCustom(
                     value = busModel,
                     onValueChange = { busModel = it },
-                    label = "Bus Model",
+                    label = "Model",
                     options = busModelOptions,
                     onOptionSelected = { idx -> busModel = busModelOptions[idx] }
                 )
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    DialogReadOnlyField(value = busSize, label = "Bus Size", onClick = { busSizeExpanded.value = true })
+                    DialogReadOnlyField(value = busSize, label = "Size", onClick = { busSizeExpanded.value = true })
                     DropdownMenu(expanded = busSizeExpanded.value, onDismissRequest = { busSizeExpanded.value = false }) {
                         busSizeOptions.forEach { opt ->
                             DropdownMenuItem(text = { Text(opt) }, onClick = { busSize = opt; busSizeExpanded.value = false })
@@ -268,23 +268,21 @@ fun EditEntryDialog(
                 DialogTextField(
                     value = dateOfSighting,
                     onValueChange = { dateOfSighting = it },
-                    label = "Date of Sighting",
+                    label = "Date",
                     placeholder = "yyyy-MM-dd"
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Button(
+                TextButton(
                     onClick = { showDeleteConfirm = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = DialogDanger),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Delete Entry", color = Color.White)
+                    Text("Delete ride", color = DialogDanger)
                 }
             }
         },
         confirmButton = {
             DialogActionRow(
-                confirmLabel = "Save Changes",
+                confirmLabel = "Save",
                 dismissLabel = "Cancel",
                 confirmEnabled = garageNumber.isNotBlank(),
                 onConfirm = {
@@ -346,6 +344,7 @@ private fun DropdownFieldWithCustom(
 @Composable
 private fun DialogTitle(title: String, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Eyebrow("Ride")
         Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall)
         Text(subtitle, color = DialogTextDim, style = MaterialTheme.typography.bodyMedium)
     }
@@ -368,10 +367,10 @@ private fun DialogActionRow(
             onClick = onConfirm,
             enabled = confirmEnabled,
             colors = ButtonDefaults.buttonColors(containerColor = confirmColor, disabledContainerColor = confirmColor.copy(alpha = 0.4f)),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(10.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Text(confirmLabel, color = if (confirmColor == DialogAccent) Color(0xFF24160C) else Color.White)
+            Text(confirmLabel, color = Color.White)
         }
     }
 }
@@ -424,18 +423,4 @@ private fun DialogReadOnlyField(
 }
 
 @Composable
-private fun dialogTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = DialogAccent,
-    unfocusedBorderColor = DialogPanelSoft,
-    focusedContainerColor = DialogPanelSoft,
-    unfocusedContainerColor = DialogPanelSoft,
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color.White,
-    focusedLabelColor = DialogAccentSoft,
-    unfocusedLabelColor = DialogTextDim,
-    cursorColor = DialogAccent,
-    focusedPlaceholderColor = DialogTextDim,
-    unfocusedPlaceholderColor = DialogTextDim
-)
-
-private val DialogAccentSoft = Color(0xFFFFB067)
+private fun dialogTextFieldColors() = telemetryFieldColors()

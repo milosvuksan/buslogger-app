@@ -5,11 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,35 +18,36 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
-import androidx.core.content.edit
 import com.losmi.findmybus.data.PreferencesRepository
 import com.losmi.findmybus.model.LineOption
+import com.losmi.findmybus.ui.components.Hairline
+import com.losmi.findmybus.ui.components.Panel
+import com.losmi.findmybus.ui.components.Pill
+import com.losmi.findmybus.ui.components.PillRow
+import com.losmi.findmybus.ui.components.ScreenHeader
+import com.losmi.findmybus.ui.components.SectionLabel
+import com.losmi.findmybus.ui.components.Tag
+import com.losmi.findmybus.ui.components.telemetryFieldColors
+import com.losmi.findmybus.ui.theme.Tokens
+import com.losmi.findmybus.ui.theme.monoStyle
 
 @Composable
 fun SettingsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val repo = remember { PreferencesRepository(context) }
-    val segoe = FontFamily.SansSerif
 
     val journals = remember { mutableStateOf(repo.loadJournals()) }
     val sharedPreferences = remember { PreferenceManager.getDefaultSharedPreferences(context) }
     var defaultJournalId by remember { mutableStateOf(sharedPreferences.getString("default_journal_id", null)) }
-    var dropdownExpanded by remember { mutableStateOf(false) }
 
-    val selectedJournalName = when {
-        defaultJournalId != null -> journals.value.find { it.id == defaultJournalId }?.name ?: "Select Journal"
-        journals.value.isNotEmpty() -> journals.value.first().name.also {
-            defaultJournalId = journals.value.first().id
-            repo.setDefaultJournalId(journals.value.first().id)
-        }
-        else -> "Select Journal"
+    if (defaultJournalId == null && journals.value.isNotEmpty()) {
+        defaultJournalId = journals.value.first().id
+        repo.setDefaultJournalId(journals.value.first().id)
     }
 
     val lineOptions = remember { mutableStateOf(repo.loadLineOptions()) }
@@ -68,224 +67,145 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     var showAddModelDialog by remember { mutableStateOf(false) }
 
     val uriHandler = LocalUriHandler.current
-    val footerHeight = 48.dp
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 48.dp, start = 24.dp, end = 24.dp)
-                .padding(bottom = footerHeight)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.Start
-        ) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Tokens.Bg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 20.dp)
+    ) {
+        ScreenHeader(eyebrow = "Configuration", title = "Settings")
+        Spacer(modifier = Modifier.height(10.dp))
+
+        SectionLabel("Cloud sync")
+        CloudSyncSettings(
+            selectedJournalId = defaultJournalId,
+            onDataChanged = {
+                journals.value = repo.loadJournals()
+                defaultJournalId = repo.getDefaultJournalId()
+            }
+        )
+
+        if (journals.value.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            SectionLabel("Default collection")
             Text(
-                text = "Settings", color = Color.White,
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold, fontFamily = segoe),
-                modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center
+                "New rides go here unless you pick another collection.",
+                color = Tokens.TextMuted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 10.dp)
             )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            CloudSyncSettings(
-                selectedJournalId = defaultJournalId,
-                onDataChanged = {
-                    journals.value = repo.loadJournals()
-                    defaultJournalId = repo.getDefaultJournalId()
+            PillRow {
+                journals.value.forEach { journal ->
+                    Pill(
+                        journal.name,
+                        selected = journal.id == defaultJournalId,
+                        onClick = {
+                            defaultJournalId = journal.id
+                            repo.setDefaultJournalId(journal.id)
+                        },
+                        count = journal.entries.size
+                    )
                 }
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Text("Default Journal", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Box(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = selectedJournalName, onValueChange = { },
-                    modifier = Modifier.fillMaxWidth().clickable { dropdownExpanded = true },
-                    readOnly = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-                    trailingIcon = {
-                        Icon(Icons.Filled.ArrowDropDown, null, tint = Color.White, modifier = Modifier.clickable { dropdownExpanded = true })
-                    }
-                )
-                DropdownMenu(expanded = dropdownExpanded, onDismissRequest = { dropdownExpanded = false }) {
-                    journals.value.forEach { journal ->
-                        DropdownMenuItem(
-                            text = { Text(journal.name) },
-                            onClick = {
-                                defaultJournalId = journal.id
-                                repo.setDefaultJournalId(journal.id)
-                                dropdownExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Custom Lines", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
-                IconButton(onClick = { showAddLineDialog = true }) {
-                    Icon(Icons.Filled.Add, "Add Custom Line", tint = Color(0xFF4169E1))
-                }
-            }
-
-            if (customLines.isEmpty()) {
-                Text("No custom lines added", color = Color.Gray, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = segoe))
-            } else {
-                Column(modifier = Modifier.fillMaxWidth().background(Color(0xFF2C2C2C), RoundedCornerShape(8.dp)).padding(8.dp)) {
-                    customLines.forEach { line ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${line.number} - ${line.title}", color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = segoe), modifier = Modifier.weight(1f))
-                            Icon(
-                                Icons.Filled.Delete, "Delete", tint = Color.Red,
-                                modifier = Modifier.size(24.dp).clickable {
-                                    val updated = lineOptions.value.filter { it.number != line.number || it.title != line.title }
-                                    repo.saveLineOptions(updated)
-                                    lineOptions.value = updated
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Custom Bus Models", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
-                IconButton(onClick = { showAddModelDialog = true }) {
-                    Icon(Icons.Filled.Add, "Add Custom Bus Model", tint = Color(0xFF4169E1))
-                }
-            }
-
-            if (customModels.isEmpty()) {
-                Text("No custom bus models added", color = Color.Gray, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = segoe))
-            } else {
-                Column(modifier = Modifier.fillMaxWidth().background(Color(0xFF2C2C2C), RoundedCornerShape(8.dp)).padding(8.dp)) {
-                    customModels.forEach { model ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(model, color = Color.White, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = segoe), modifier = Modifier.weight(1f))
-                            Icon(
-                                Icons.Filled.Delete, "Delete", tint = Color.Red,
-                                modifier = Modifier.size(24.dp).clickable {
-                                    val updated = busModels.value.filter { it != model }
-                                    repo.saveBusModels(updated)
-                                    busModels.value = updated
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF2C2C2C), RoundedCornerShape(8.dp))
-                    .padding(16.dp)
-            ) {
-                Text("Logger Defaults", color = Color.White, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontFamily = segoe))
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Use this screen to tune your default journal and maintain custom route or bus model lists for manual logging.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = segoe))
             }
         }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-        ) {
-            Text(
-                text = buildAnnotatedString { withStyle(style = SpanStyle(fontWeight = FontWeight.ExtraBold)) { append("Lošmi")}
-                    append(" Projects")
-                },
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .background(Color(0xFF4169E1))
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF0F0F1A))
-                    .padding(vertical = 8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "v2.0.1",
-                        color = Color.Gray,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = segoe)
-                    )
-                    Text(
-                        text = "  ·  ",
-                        color = Color.Gray,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = segoe)
-                    )
-                    Text(
-                        text = "GitHub",
-                        color = Color.Gray,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = segoe,
-                            textDecoration = TextDecoration.Underline
-                        ),
-                        modifier = Modifier.clickable {
-                            uriHandler.openUri("https://github.com/milosvuksan/FindMyBusApp")
+        Spacer(modifier = Modifier.height(10.dp))
+        SectionLabel("Custom lines", action = "Add", onAction = { showAddLineDialog = true })
+        Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            if (customLines.isEmpty()) {
+                EmptyRow("No custom lines — add one if a route is missing from the list.")
+            } else {
+                customLines.forEachIndexed { index, line ->
+                    PresetRow(
+                        leading = { Tag(line.number) },
+                        label = line.title,
+                        showDivider = index < customLines.lastIndex,
+                        onDelete = {
+                            val updated = lineOptions.value.filter { it.number != line.number || it.title != line.title }
+                            repo.saveLineOptions(updated)
+                            lineOptions.value = updated
                         }
                     )
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        SectionLabel("Custom models", action = "Add", onAction = { showAddModelDialog = true })
+        Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            if (customModels.isEmpty()) {
+                EmptyRow("No custom models — add one if a bus type is missing.")
+            } else {
+                customModels.forEachIndexed { index, model ->
+                    PresetRow(
+                        leading = null,
+                        label = model,
+                        showDivider = index < customModels.lastIndex,
+                        onDelete = {
+                            val updated = busModels.value.filter { it != model }
+                            repo.saveBusModels(updated)
+                            busModels.value = updated
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(Tokens.HeaderLine)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(style = SpanStyle(fontWeight = FontWeight.ExtraBold)) { append("Lošmi") }
+                    append(" Projects")
+                },
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+            Text("v2.0.1", color = Tokens.TextMuted, style = monoStyle(12, FontWeight.Normal))
+            Text("  ·  ", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+            Text(
+                text = "GitHub",
+                color = Tokens.PrimaryLight,
+                style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                modifier = Modifier.clickable { uriHandler.openUri("https://github.com/milosvuksan/FindMyBusApp") }
+            )
         }
     }
 
     if (showAddLineDialog) {
         AlertDialog(
             onDismissRequest = { showAddLineDialog = false; newLineNumber = ""; newLineTitle = "" },
-            title = { Text("Add Custom Line") },
+            title = { Text("Add line") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = newLineNumber,
                         onValueChange = { newLineNumber = it },
-                        label = { Text("Line Number") },
+                        label = { Text("Line number") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        colors = telemetryFieldColors()
                     )
                     OutlinedTextField(
                         value = newLineTitle,
                         onValueChange = { newLineTitle = it },
-                        label = { Text("Line Title") },
+                        label = { Text("Line name") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        colors = telemetryFieldColors()
                     )
                 }
             },
@@ -319,14 +239,15 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     if (showAddModelDialog) {
         AlertDialog(
             onDismissRequest = { showAddModelDialog = false; newBusModel = "" },
-            title = { Text("Add Custom Bus Model") },
+            title = { Text("Add model") },
             text = {
                 OutlinedTextField(
                     value = newBusModel,
                     onValueChange = { newBusModel = it },
-                    label = { Text("Model Name") },
+                    label = { Text("Model name") },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
+                    colors = telemetryFieldColors()
                 )
             },
             confirmButton = {
@@ -353,4 +274,31 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             }
         )
     }
+}
+
+@Composable
+private fun PresetRow(leading: (@Composable () -> Unit)?, label: String, showDivider: Boolean, onDelete: () -> Unit) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leading != null) {
+                leading()
+                Spacer(modifier = Modifier.width(10.dp))
+            }
+            Text(label, color = Tokens.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = "Delete $label", tint = Tokens.TextMuted, modifier = Modifier.size(18.dp))
+            }
+        }
+        if (showDivider) Hairline()
+    }
+}
+
+@Composable
+private fun EmptyRow(text: String) {
+    Text(text, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
 }

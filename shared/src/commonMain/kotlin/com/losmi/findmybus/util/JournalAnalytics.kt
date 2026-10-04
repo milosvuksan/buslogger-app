@@ -4,6 +4,10 @@ import com.losmi.findmybus.model.HomeStats
 import com.losmi.findmybus.model.InsightPoint
 import com.losmi.findmybus.model.InsightsSummary
 import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.platform.currentDateIsoString
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 fun buildHomeStats(entries: List<JournalEntry>, fleetSizeEstimate: Int = 450): HomeStats {
     val totalLogs = entries.size
@@ -95,6 +99,24 @@ fun buildInsightsSummary(entries: List<JournalEntry>): InsightsSummary {
         weekdayActivity = weekdayActivity,
         monthlyActivity = monthlyActivity
     )
+}
+
+/**
+ * Ride counts for each of the [days] days ending on [today] (ISO `yyyy-MM-dd`), oldest first.
+ * Labels are ISO dates; entries outside the window or with unparseable dates are ignored.
+ */
+fun buildDailyActivity(entries: List<JournalEntry>, days: Int, today: String = currentDateIsoString()): List<InsightPoint> {
+    val end = parseIsoDateOrNull(today.take(10)) ?: return emptyList()
+    if (days <= 0) return emptyList()
+    val start = end.minus(days - 1, DateTimeUnit.DAY)
+    val counts = entries.mapNotNull { parseIsoDateOrNull(it.dateOfSighting.take(10)) }
+        .filter { it in start..end }
+        .groupingBy { it }
+        .eachCount()
+    return (0 until days).map { offset ->
+        val date = start.plus(offset, DateTimeUnit.DAY)
+        InsightPoint(date.toString(), counts[date] ?: 0)
+    }
 }
 
 fun calculateCurrentStreak(entries: List<JournalEntry>): Int {

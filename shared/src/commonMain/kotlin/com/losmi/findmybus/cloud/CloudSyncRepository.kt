@@ -49,14 +49,12 @@ class CloudSyncRepository(
 
     suspend fun register(email: String, password: String, displayName: String = "") = api.register(email, password, displayName)
 
-    suspend fun signIn(email: String, password: String): MergePreview {
+    /** Signs in and syncs; logs made while signed out are merged into the account by [sync]. */
+    suspend fun signIn(email: String, password: String) {
         val auth = api.signIn(email, password)
         saveAuth(auth)
         sync()
-        return local.previewMerge(OfflineJournalStore.GUEST_NAMESPACE, activeNamespace)
     }
-
-    fun mergeGuestData() = local.mergeNamespace(OfflineJournalStore.GUEST_NAMESPACE, activeNamespace)
 
     suspend fun requestVerification(email: String) = api.requestVerification(email)
     suspend fun requestPasswordReset(email: String) = api.requestPasswordReset(email)
@@ -71,25 +69,35 @@ class CloudSyncRepository(
         val namespace = activeNamespace
         mutableStatus.value = SyncStatus.Syncing
         try {
-            var hasMore: Boolean
-            do {
-                val mutations = local.pendingMutations(namespace)
-                val response = api.sync(
-                    token,
-                    SyncRequest(deviceId, platform, deviceName, local.cursor(namespace), mutations)
-                )
-                if (response.fullResync) local.resetSyncedData(namespace)
-                local.applyChanges(namespace, response.changes)
-                local.markMutationsProcessed(mutations.map { it.mutationId })
-                local.updateSyncMetadata(namespace, response.cursor)
-                hasMore = response.hasMore
-            } while (hasMore)
+            exchange(token, namespace)
+            // Merge offline (signed-out) logs only once the account is fully pulled, so matching
+            // journals are combined using current cloud revisions, then push the merged result.
+            if (local.hasData(OfflineJournalStore.GUEST_NAMESPACE)) {
+                local.mergeNamespace(OfflineJournalStore.GUEST_NAMESPACE, namespace)
+                exchange(token, namespace)
+            }
             mutableStatus.value = SyncStatus.Synced(Clock.System.now().toString())
         } catch (e: Exception) {
             local.updateSyncMetadata(namespace, local.cursor(namespace), e.message)
             mutableStatus.value = SyncStatus.Error(e.message ?: "Sync failed")
             throw e
         }
+    }
+
+    private suspend fun exchange(token: String, namespace: String) {
+        var hasMore: Boolean
+        do {
+            val mutations = local.pendingMutations(namespace)
+            val response = api.sync(
+                token,
+                SyncRequest(deviceId, platform, deviceName, local.cursor(namespace), mutations)
+            )
+            if (response.fullResync) local.resetSyncedData(namespace)
+            local.applyChanges(namespace, response.changes)
+            local.markMutationsProcessed(mutations.map { it.mutationId })
+            local.updateSyncMetadata(namespace, response.cursor)
+            hasMore = response.hasMore || (mutations.isNotEmpty() && local.pendingMutations(namespace, 1).isNotEmpty())
+        } while (hasMore)
     }
 
     suspend fun history(journalId: String, page: Int = 1): List<JournalVersion> =

@@ -74,6 +74,9 @@ upsertJournal:
 INSERT OR REPLACE INTO local_journal(namespace, id, name, revision, deleted_at)
 VALUES (?, ?, ?, ?, ?);
 
+selectDeletedJournalIds:
+SELECT id FROM local_journal WHERE namespace = ? AND deleted_at IS NOT NULL;
+
 softDeleteJournal:
 UPDATE local_journal SET revision = ?, deleted_at = ? WHERE namespace = ? AND id = ?;
 
@@ -92,6 +95,9 @@ SELECT * FROM local_entry WHERE namespace = ? AND id = ?;
 upsertEntry:
 INSERT OR REPLACE INTO local_entry(namespace, id, journal_id, garage_number, line_number, line_title, bus_model, bus_size, date_of_sighting, revision, deleted_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectDeletedEntryIds:
+SELECT id FROM local_entry WHERE namespace = ? AND deleted_at IS NOT NULL;
 
 softDeleteEntry:
 UPDATE local_entry SET revision = ?, deleted_at = ? WHERE namespace = ? AND id = ?;

@@ -1,13 +1,10 @@
 package com.losmi.findmybus.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,40 +13,45 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.ui.components.ActivityStrip
+import com.losmi.findmybus.ui.components.EmptyState
+import com.losmi.findmybus.ui.components.Hairline
+import com.losmi.findmybus.ui.components.Eyebrow
+import com.losmi.findmybus.ui.components.IconSquare
+import com.losmi.findmybus.ui.components.MetricTile
+import com.losmi.findmybus.ui.components.Panel
+import com.losmi.findmybus.ui.components.PrimaryButton
+import com.losmi.findmybus.ui.components.ScreenHeader
+import com.losmi.findmybus.ui.components.SectionLabel
+import com.losmi.findmybus.ui.components.Tag
+import com.losmi.findmybus.ui.components.TelemetryIcons
+import com.losmi.findmybus.ui.theme.Tokens
+import com.losmi.findmybus.ui.theme.monoStyle
+import com.losmi.findmybus.util.buildDailyActivity
 import com.losmi.findmybus.util.buildHomeStats
 import com.losmi.findmybus.util.getBusModelFromGarage
 
-private val LoggerPanel = Color(0xFF11243A)
-private val LoggerPanelSoft = Color(0xFF17304B)
-private val LoggerAccent = Color(0xFFFF8A3D)
-private val LoggerAccentSoft = Color(0xFFFFB067)
-private val LoggerMint = Color(0xFF5ED6A7)
-private val LoggerTextDim = Color(0xFFA7B6C9)
+private const val FLEET_SIZE_ESTIMATE = 450
+private const val ACTIVITY_DAYS = 30
 
 @Composable
 fun HomeScreen(
@@ -61,302 +63,204 @@ fun HomeScreen(
     onOpenInsights: () -> Unit,
     onCreateJournal: () -> Unit
 ) {
-    val segoe = FontFamily.SansSerif
-    val scrollState = rememberScrollState()
     val entries = remember(journals) { journals.flatMap { it.entries } }
-    val sortedEntries = remember(entries) { entries.sortedByDescending { it.dateOfSighting } }
-    val stats = remember(entries) { buildHomeStats(entries) }
-    val topLines = remember(entries) {
-        entries.filter { it.lineNumber.isNotBlank() }
-            .groupingBy { it.lineNumber }
-            .eachCount()
-            .toList()
-            .sortedByDescending { it.second }
-            .take(4)
-    }
-    val latestEntries = sortedEntries.take(5)
+    val stats = remember(entries) { buildHomeStats(entries, FLEET_SIZE_ESTIMATE) }
+    val activity = remember(entries) { buildDailyActivity(entries, ACTIVITY_DAYS) }
+    val lastWeek = activity.takeLast(7).sumOf { it.value }
+    val recent = remember(entries) { entries.sortedByDescending { it.dateOfSighting }.take(6) }
+    val picks = remember(entries) { topPicks(entries) }
+    val logAction = if (journals.isEmpty()) onCreateJournal else onAddEntry
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF06101D), Color(0xFF091828), Color(0xFF0C1B2B))
-                )
-            )
-            .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 18.dp)
+            .background(Tokens.Bg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
-        Text(
-            text = "Bus Logger",
-            color = Color.White,
-            style = MaterialTheme.typography.headlineLarge.copy(
-                fontWeight = FontWeight.Black,
-                fontFamily = segoe
+        ScreenHeader(eyebrow = "Bus Logger", title = "Overview") {
+            IconSquare(Icons.Filled.Add, contentDescription = "Log a ride", onClick = logAction, filled = true)
+        }
+        Spacer(Modifier.height(16.dp))
+
+        if (entries.isEmpty()) {
+            EmptyState(
+                icon = TelemetryIcons.Bus,
+                title = if (journals.isEmpty()) "Start tracking" else "No rides yet",
+                subtitle = "Log every bus you ride — garage number, line and date. Stats about your choices build up automatically.",
+                action = if (journals.isEmpty()) "Create collection" else "Log first ride",
+                onAction = logAction
             )
-        )
-        Spacer(modifier = Modifier.height(16.dp))
+            return@Column
+        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Button(
-                onClick = if (journals.isEmpty()) onCreateJournal else onAddEntry,
-                colors = ButtonDefaults.buttonColors(containerColor = LoggerAccent),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = Color(0xFF24160C))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (journals.isEmpty()) "Create Journal" else "Log Sighting", color = Color(0xFF24160C), fontWeight = FontWeight.Bold)
+        Panel(highlighted = true) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Eyebrow("Total rides")
+                    Spacer(Modifier.height(6.dp))
+                    Text(stats.totalLogs.toString(), color = Color.White, style = monoStyle(44, FontWeight.Bold))
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Tag("+$lastWeek / 7d", color = if (lastWeek > 0) Tokens.Accent else Tokens.TextMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "${stats.currentStreak}d streak",
+                        color = Tokens.TextMuted,
+                        style = monoStyle(12, FontWeight.Normal)
+                    )
+                }
             }
-            OutlinedButton(
-                onClick = onOpenInsights,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("View Insights", color = Color.White)
+            Spacer(Modifier.height(16.dp))
+            ActivityStrip(activity)
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Text("${ACTIVITY_DAYS}D AGO", color = Tokens.TextMuted, style = monoStyle(10, FontWeight.Normal), modifier = Modifier.weight(1f))
+                Text("TODAY", color = Tokens.TextMuted, style = monoStyle(10, FontWeight.Normal))
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricTile("Buses", stats.uniqueBuses.toString(), Modifier.weight(1f))
+            MetricTile("Lines", stats.uniqueLines.toString(), Modifier.weight(1f))
+            MetricTile(
+                "Fleet",
+                "${stats.coveragePercent}%",
+                Modifier.weight(1f),
+                progress = stats.uniqueBuses / FLEET_SIZE_ESTIMATE.toFloat()
+            )
+        }
 
-        Surface(
-            color = LoggerPanel.copy(alpha = 0.92f),
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Overview", color = LoggerTextDim, style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(14.dp))
+        PrimaryButton("Log a ride", onClick = logAction, icon = Icons.Filled.Add, modifier = Modifier.fillMaxWidth())
+
+        if (picks.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            SectionLabel("Your picks", action = "Stats", onAction = onOpenInsights)
+            Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                picks.forEachIndexed { index, pick ->
+                    PickRow(pick, total = entries.size, showDivider = index < picks.lastIndex)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        SectionLabel("Recent rides", action = "All", onAction = onOpenLogbook)
+        Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+            recent.forEachIndexed { index, entry ->
+                RideRow(entry, showDivider = index < recent.lastIndex)
+            }
+        }
+
+        if (journals.size > 1) {
+            Spacer(Modifier.height(10.dp))
+            SectionLabel("Collections")
+            Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), onClick = onOpenLogbook) {
+                journals.sortedByDescending { it.entries.size }.forEachIndexed { index, journal ->
+                    CollectionRow(journal, isDefault = journal.id == defaultJournalId, total = entries.size, showDivider = index < journals.lastIndex)
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+private data class Pick(val label: String, val value: String, val count: Int)
+
+private fun topPicks(entries: List<JournalEntry>): List<Pick> {
+    fun top(selector: (JournalEntry) -> String) = entries.map(selector)
+        .filter { it.isNotBlank() }
+        .groupingBy { it }
+        .eachCount()
+        .maxByOrNull { it.value }
+
+    return listOfNotNull(
+        top { it.lineNumber }?.let { Pick("Favourite line", it.key, it.value) },
+        top { it.busModel.ifBlank { getBusModelFromGarage(it.garageNumber) } }?.let { Pick("Favourite model", it.key, it.value) },
+        top { it.garageNumber }?.takeIf { it.value > 1 }?.let { Pick("Most ridden bus", "#${it.key}", it.value) }
+    )
+}
+
+@Composable
+private fun PickRow(pick: Pick, total: Int, showDivider: Boolean) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(pick.label, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
                 Text(
-                    text = "${stats.currentStreak} day streak",
+                    pick.value,
                     color = Color.White,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black)
-                )
-                Text(
-                    text = "Coverage sits at ${stats.coveragePercent}% with ${stats.uniqueBuses} unique buses logged and ${stats.repeatRatePercent}% repeat activity.",
-                    color = LoggerTextDim,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = monoStyle(16),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        SectionHeader("Snapshot", actionLabel = if (entries.isNotEmpty()) "Insights" else null, onAction = onOpenInsights)
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            HomeStatTile("Total logs", stats.totalLogs.toString(), "Across all journals", LoggerAccent, Modifier.weight(1f))
-            HomeStatTile("Unique buses", stats.uniqueBuses.toString(), "Distinct garage numbers", LoggerMint, Modifier.weight(1f))
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            HomeStatTile("Fleet coverage", "${stats.coveragePercent}%", "Estimated archive progress", Color(0xFF78B4FF), Modifier.weight(1f))
-            HomeStatTile("Top month", stats.busiestMonthLabel, "${stats.busiestMonthCount} sightings", Color(0xFFE3C46C), Modifier.weight(1f))
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        SectionHeader("Momentum", actionLabel = if (entries.isNotEmpty()) "Logbook" else null, onAction = onOpenLogbook)
-        Spacer(modifier = Modifier.height(10.dp))
-        Surface(color = LoggerPanel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                MomentumRow("Current streak", "${stats.currentStreak} day${if (stats.currentStreak == 1) "" else "s"}", "Keep logging on consecutive dates")
-                MomentumRow("Repeat rate", "${stats.repeatRatePercent}%", "How often sightings revisit a logged bus")
-                MomentumRow("Line coverage", "${stats.uniqueLines}", "Distinct routes documented")
+            Column(horizontalAlignment = Alignment.End) {
+                Text("${pick.count}×", color = Color.White, style = monoStyle(14))
+                Text("${pick.count * 100 / total.coerceAtLeast(1)}%", color = Tokens.TextMuted, style = monoStyle(11, FontWeight.Normal))
             }
         }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        SectionHeader("Route Focus", actionLabel = if (topLines.isNotEmpty()) "Insights" else null, onAction = onOpenInsights)
-        Spacer(modifier = Modifier.height(10.dp))
-        if (topLines.isEmpty()) {
-            EmptyPanel("No route data yet", "Add line numbers when logging sightings to unlock route trends.")
-        } else {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                topLines.forEach { (line, count) ->
-                    Surface(color = LoggerPanelSoft, shape = RoundedCornerShape(22.dp)) {
-                        Column(modifier = Modifier.padding(16.dp).width(132.dp)) {
-                            Text(line, color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black))
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text("$count logs", color = LoggerAccentSoft, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold))
-                            Text("Most-seen route", color = LoggerTextDim, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        SectionHeader("Recent Sightings", actionLabel = "Open Logbook", onAction = onOpenLogbook)
-        Spacer(modifier = Modifier.height(10.dp))
-        if (latestEntries.isEmpty()) {
-            EmptyPanel("Nothing logged yet", "Create a journal and start saving bus sightings manually.")
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                latestEntries.forEach { entry ->
-                    RecentEntryCard(entry = entry)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        SectionHeader("Journal Stack")
-        Spacer(modifier = Modifier.height(10.dp))
-        if (journals.isEmpty()) {
-            EmptyPanel("No journals", "Create your first journal to separate school lines, depots, or special finds.")
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                journals.sortedByDescending { it.entries.size }.forEach { journal ->
-                    JournalSnapshotCard(journal = journal, isDefault = journal.id == defaultJournalId, onClick = onOpenLogbook)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(28.dp))
+        if (showDivider) Hairline()
     }
 }
 
 @Composable
-private fun HomeStatTile(title: String, value: String, subtitle: String, accent: Color, modifier: Modifier = Modifier) {
-    Surface(color = LoggerPanel, shape = RoundedCornerShape(22.dp), modifier = modifier) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(value, color = accent, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Black))
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-            Text(subtitle, color = LoggerTextDim, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun SectionHeader(title: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold))
-        if (actionLabel != null && onAction != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onAction() }) {
-                Text(actionLabel, color = LoggerAccentSoft, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = LoggerAccentSoft)
+internal fun RideRow(entry: JournalEntry, showDivider: Boolean, trailing: String = entry.dateOfSighting) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                entry.garageNumber,
+                color = Color.White,
+                style = monoStyle(16, FontWeight.Bold),
+                modifier = Modifier.widthIn(min = 52.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            if (entry.lineNumber.isNotBlank()) {
+                Tag(entry.lineNumber)
+                Spacer(Modifier.width(8.dp))
             }
+            Text(
+                entry.busModel.ifBlank { getBusModelFromGarage(entry.garageNumber) }.ifBlank { entry.lineTitle },
+                color = Tokens.TextMuted,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(trailing, color = Tokens.TextSoft, style = monoStyle(12, FontWeight.Normal))
         }
+        if (showDivider) Hairline()
     }
 }
 
 @Composable
-private fun MomentumRow(title: String, value: String, subtitle: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-            Text(subtitle, color = LoggerTextDim, style = MaterialTheme.typography.bodySmall)
+private fun CollectionRow(journal: Journal, isDefault: Boolean, total: Int, showDivider: Boolean) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (isDefault) Tokens.Accent else Tokens.Border)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                journal.name,
+                color = Tokens.Text,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(journal.entries.size.toString(), color = Color.White, style = monoStyle(13))
+            Text(
+                "  ${journal.entries.size * 100 / total.coerceAtLeast(1)}%",
+                color = Tokens.TextMuted,
+                style = monoStyle(11, FontWeight.Normal)
+            )
         }
-        Text(value, color = LoggerAccentSoft, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black))
-    }
-}
-
-@Composable
-private fun EmptyPanel(title: String, subtitle: String) {
-    Surface(color = LoggerPanel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(subtitle, color = LoggerTextDim, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun RecentEntryCard(entry: JournalEntry) {
-    Surface(color = LoggerPanel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.garageNumber,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = listOf(entry.lineNumber, entry.lineTitle).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Manual entry" },
-                    color = LoggerAccentSoft,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                )
-                Text(
-                    text = listOf(entry.busModel.ifBlank { getBusModelFromGarage(entry.garageNumber) }, entry.busSize, entry.dateOfSighting)
-                        .filter { it.isNotBlank() }
-                        .joinToString("  ·  "),
-                    color = LoggerTextDim,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun JournalSnapshotCard(journal: Journal, isDefault: Boolean, onClick: () -> Unit) {
-    val lines = remember(journal.entries) {
-        journal.entries.mapNotNull { it.lineNumber.takeIf(String::isNotBlank) }.distinct().take(4)
-    }
-
-    Surface(
-        color = LoggerPanel,
-        shape = RoundedCornerShape(22.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(journal.name, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                    Text("${journal.entries.size} logs", color = LoggerTextDim, style = MaterialTheme.typography.bodySmall)
-                }
-                if (isDefault) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(LoggerAccent.copy(alpha = 0.16f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text("Default", color = LoggerAccentSoft, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
-                    }
-                }
-            }
-            if (lines.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    lines.forEach { line ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(LoggerPanelSoft)
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text(line, color = Color.White, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-            }
-        }
+        if (showDivider) Hairline()
     }
 }

@@ -25,91 +25,39 @@ struct CloudSyncCard: View {
     @State private var versions: [CloudVersion] = []
     @State private var showHistory = false
 
+    private var statusColor: Color {
+        if !cloud.configured || !cloud.signedIn { return AppTheme.textMuted }
+        return cloud.verified ? AppTheme.success : AppTheme.warning
+    }
+
     var body: some View {
-        GlassCard {
+        Panel {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Cloud sync").font(.headline.bold()).foregroundStyle(.white)
-                Text(cloud.status).font(.caption).foregroundStyle(AppTheme.textDim)
+                HStack(spacing: 10) {
+                    Circle().fill(statusColor).frame(width: 8, height: 8)
+                    Text(cloud.status)
+                        .font(.mono(12, .regular))
+                        .foregroundStyle(AppTheme.textSoft)
+                }
 
                 if !cloud.configured {
                     Text("Set POCKETBASE_URL in the repository's root .env file, then regenerate the Xcode project.")
-                        .foregroundStyle(.orange)
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.warning)
                 } else if !cloud.signedIn {
-                    TextField("Email", text: $email).textInputAutocapitalization(.never).keyboardType(.emailAddress)
-                        .textFieldStyle(.roundedBorder)
-                    if registering { TextField("Display name", text: $displayName).textFieldStyle(.roundedBorder) }
-                    SecureField("Password", text: $password).textFieldStyle(.roundedBorder)
-                    HStack {
-                        Button(registering ? "Create account" : "Sign in") {
-                            busy = true
-                            Task {
-                                if registering {
-                                    await cloud.register(email: email, password: password, displayName: displayName)
-                                } else {
-                                    await cloud.signIn(email: email, password: password) { store.reloadFromCloudDatabase() }
-                                }
-                                busy = false
-                            }
-                        }
-                        .buttonStyle(.borderedProminent).tint(AppTheme.accent)
-                        .disabled(busy || email.isEmpty || password.count < 8)
-                        Button(registering ? "Use sign in" : "Create account") { registering.toggle() }
-                            .buttonStyle(.bordered)
-                    }
-                    Button("Forgot password?") {
-                        Task { await cloud.requestPasswordReset(email: email) }
-                    }.disabled(email.isEmpty)
+                    signInForm
                 } else {
-                    Text(cloud.email).foregroundStyle(.white)
-                    if !cloud.verified {
-                        Text("Verify your email before syncing.").foregroundStyle(.orange)
-                        Button("Resend verification") { Task { await cloud.resendVerification() } }
-                    }
-                    HStack {
-                        Button("Sync now") {
-                            busy = true
-                            Task {
-                                await cloud.sync { store.reloadFromCloudDatabase() }
-                                reloadConflicts()
-                                busy = false
-                            }
-                        }.buttonStyle(.borderedProminent).tint(AppTheme.accent).disabled(!cloud.verified || busy)
-                        Button("Sign out", role: .destructive) {
-                            cloud.signOut { store.reloadFromCloudDatabase() }
-                        }.buttonStyle(.bordered)
-                    }
-                    if store.selectedJournalID != nil {
-                        Button("Version history") { Task { await loadHistory() } }
-                    }
-                    if !conflicts.isEmpty {
-                        Text("Conflicts").font(.subheadline.bold()).foregroundStyle(.white)
-                        ForEach(conflicts) { conflict in
-                            VStack(alignment: .leading) {
-                                Text("\(conflict.entityType): \(conflict.entityId)").foregroundStyle(.white)
-                                HStack {
-                                    Button("Keep mine") { Task { await resolve(conflict, choice: "local") } }
-                                    Button("Keep cloud") { Task { await resolve(conflict, choice: "cloud") } }
-                                }.buttonStyle(.bordered)
-                            }
-                        }
-                    }
+                    signedInControls
                 }
-                if busy { ProgressView().tint(.white) }
-                if let message = cloud.message { Text(message).font(.caption).foregroundStyle(.orange) }
+                if busy { ProgressView().tint(AppTheme.primaryLight) }
+                if let message = cloud.message {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.warning)
+                }
             }
         }
         .task { reloadConflicts() }
-        .alert("Merge local journals?", isPresented: Binding(
-            get: { cloud.mergePreview != nil },
-            set: { if !$0 { cloud.dismissMerge() } }
-        )) {
-            Button("Merge") { Task { await cloud.mergeGuest { store.reloadFromCloudDatabase() } } }
-            Button("Cloud only", role: .cancel) { cloud.dismissMerge() }
-        } message: {
-            if let preview = cloud.mergePreview {
-                Text("This device has \(preview.localJournals) local journal(s); the account has \(preview.cloudJournals).")
-            }
-        }
         .sheet(isPresented: $showHistory) {
             NavigationStack {
                 List(versions) { version in
@@ -118,11 +66,104 @@ struct CloudSyncCard: View {
                         Text(version.created).font(.caption).foregroundStyle(.secondary)
                     }
                     .swipeActions {
-                        Button("Restore") { Task { await restore(version) } }.tint(AppTheme.accent)
+                        Button("Restore") { Task { await restore(version) } }.tint(AppTheme.primary)
                     }
                 }
                 .navigationTitle("Version history")
                 .toolbar { Button("Done") { showHistory = false } }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var signInForm: some View {
+        Text("Optional. Sign in to back up rides and keep them in sync across devices.")
+            .font(.caption)
+            .foregroundStyle(AppTheme.textMuted)
+        TextField("Email", text: $email)
+            .textInputAutocapitalization(.never)
+            .keyboardType(.emailAddress)
+            .telemetryField()
+        if registering {
+            TextField("Display name", text: $displayName)
+                .telemetryField()
+        }
+        SecureField("Password", text: $password)
+            .telemetryField()
+        HStack(spacing: 10) {
+            Button(registering ? "Create account" : "Sign in") {
+                busy = true
+                Task {
+                    if registering {
+                        await cloud.register(email: email, password: password, displayName: displayName)
+                    } else {
+                        await cloud.signIn(email: email, password: password) { store.reloadFromCloudDatabase() }
+                    }
+                    busy = false
+                }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(busy || email.isEmpty || password.count < 8)
+            Button(registering ? "Use sign in" : "Create account") { registering.toggle() }
+                .buttonStyle(GhostButtonStyle())
+        }
+        Button("Forgot password?") {
+            Task { await cloud.requestPasswordReset(email: email) }
+        }
+        .font(.footnote)
+        .tint(AppTheme.primaryLight)
+        .disabled(email.isEmpty)
+    }
+
+    @ViewBuilder
+    private var signedInControls: some View {
+        Text(cloud.email)
+            .font(.mono(14))
+            .foregroundStyle(.white)
+        if !cloud.verified {
+            Text("Verify your email before syncing.")
+                .font(.subheadline)
+                .foregroundStyle(AppTheme.warning)
+            Button("Resend verification") { Task { await cloud.resendVerification() } }
+                .font(.footnote)
+                .tint(AppTheme.primaryLight)
+        }
+        HStack(spacing: 10) {
+            Button {
+                busy = true
+                Task {
+                    await cloud.sync { store.reloadFromCloudDatabase() }
+                    reloadConflicts()
+                    busy = false
+                }
+            } label: {
+                Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(!cloud.verified || busy)
+            Button("Sign out") {
+                cloud.signOut { store.reloadFromCloudDatabase() }
+            }
+            .buttonStyle(GhostButtonStyle(color: AppTheme.danger))
+        }
+        if store.selectedJournalID != nil {
+            Button("Version history") { Task { await loadHistory() } }
+                .font(.footnote)
+                .tint(AppTheme.primaryLight)
+        }
+        if !conflicts.isEmpty {
+            Eyebrow(text: "Conflicts · \(conflicts.count)", color: AppTheme.warning)
+            ForEach(conflicts) { conflict in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(conflict.entityType): \(conflict.entityId)")
+                        .font(.mono(12, .regular))
+                        .foregroundStyle(AppTheme.text)
+                    HStack {
+                        Button("Keep mine") { Task { await resolve(conflict, choice: "local") } }
+                        Button("Keep cloud") { Task { await resolve(conflict, choice: "cloud") } }
+                    }
+                    .buttonStyle(GhostButtonStyle())
+                }
             }
         }
     }

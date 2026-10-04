@@ -51,12 +51,11 @@ class JournalSyncBridge(
 
     @Throws(Exception::class) suspend fun restoreSession() = cloud.restoreSession()
     @Throws(Exception::class) suspend fun register(email: String, password: String, displayName: String) { cloud.register(email, password, displayName) }
-    @Throws(Exception::class) suspend fun signIn(email: String, password: String): MergePreview = cloud.signIn(email, password)
+    @Throws(Exception::class) suspend fun signIn(email: String, password: String) = cloud.signIn(email, password)
     @Throws(Exception::class) suspend fun sync() = cloud.sync()
     @Throws(Exception::class) suspend fun watchRealtime() = cloud.watchRealtime()
     @Throws(Exception::class) suspend fun requestVerification(email: String) = cloud.requestVerification(email)
     @Throws(Exception::class) suspend fun requestPasswordReset(email: String) = cloud.requestPasswordReset(email)
-    fun mergeGuestData() = cloud.mergeGuestData()
     fun signOut() = cloud.signOut()
 
     fun conflictsJson(): String = json.encodeToString(local.conflicts(cloud.activeNamespace))

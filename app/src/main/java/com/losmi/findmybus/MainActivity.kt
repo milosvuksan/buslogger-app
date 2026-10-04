@@ -4,25 +4,25 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -35,19 +35,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.losmi.findmybus.data.PreferencesRepository
 import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.ui.components.Hairline
+import com.losmi.findmybus.ui.components.Pill
+import com.losmi.findmybus.ui.components.TelemetryIcons
+import com.losmi.findmybus.ui.components.telemetryFieldColors
 import com.losmi.findmybus.ui.screens.AddEntryDialog
 import com.losmi.findmybus.ui.screens.HomeScreen
 import com.losmi.findmybus.ui.screens.JournalScreen
 import com.losmi.findmybus.ui.screens.SettingsScreen
 import com.losmi.findmybus.ui.screens.StatisticsScreen
 import com.losmi.findmybus.ui.theme.BusLoggerTheme
+import com.losmi.findmybus.ui.theme.EyebrowStyle
+import com.losmi.findmybus.ui.theme.Tokens
 import com.losmi.findmybus.cloud.AppCloudServices
 
 class MainActivity : ComponentActivity() {
@@ -62,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             BusLoggerTheme {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF08111F)) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Tokens.Bg) {
                     MainScreen()
                 }
             }
@@ -70,17 +81,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class AppDestination {
-    HOME,
-    LOGBOOK,
-    INSIGHTS,
-    SETTINGS
+private enum class AppDestination(val label: String, val icon: ImageVector) {
+    HOME("Overview", TelemetryIcons.Dashboard),
+    LOGBOOK("Rides", TelemetryIcons.Bus),
+    INSIGHTS("Stats", TelemetryIcons.Stats),
+    SETTINGS("Settings", Icons.Filled.Settings)
 }
-
-private val DialogPanel = Color(0xFF11243A)
-private val DialogPanelSoft = Color(0xFF17304B)
-private val DialogAccent = Color(0xFFFF8A3D)
-private val DialogTextDim = Color(0xFFA7B6C9)
 
 @Composable
 fun MainScreen(modifier: Modifier = Modifier) {
@@ -112,35 +118,10 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = Color(0xFF08111F),
+        containerColor = Tokens.Bg,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF08111F)) {
-                NavigationBarItem(
-                    selected = selected.value == AppDestination.HOME,
-                    onClick = { selected.value = AppDestination.HOME },
-                    icon = { Icon(Icons.Filled.Home, contentDescription = "Home", tint = Color.White) },
-                    label = { Text("Home", color = Color.White) }
-                )
-                NavigationBarItem(
-                    selected = selected.value == AppDestination.LOGBOOK,
-                    onClick = { selected.value = AppDestination.LOGBOOK },
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "Logbook", tint = Color.White) },
-                    label = { Text("Logbook", color = Color.White) }
-                )
-                NavigationBarItem(
-                    selected = selected.value == AppDestination.INSIGHTS,
-                    onClick = { selected.value = AppDestination.INSIGHTS },
-                    icon = { Icon(Icons.Filled.Info, contentDescription = "Insights", tint = Color.White) },
-                    label = { Text("Insights", color = Color.White) }
-                )
-                NavigationBarItem(
-                    selected = selected.value == AppDestination.SETTINGS,
-                    onClick = { selected.value = AppDestination.SETTINGS },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White) },
-                    label = { Text("Settings", color = Color.White) }
-                )
-            }
+            TelemetryNavBar(selected = selected.value, onSelect = { selected.value = it })
         }
     ) { innerPadding ->
         when (selected.value) {
@@ -156,7 +137,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
             AppDestination.LOGBOOK -> JournalScreen(
                 modifier = Modifier.padding(innerPadding),
                 onRequestAddEntry = { journalId -> openAddEntryFlow(journalId) },
-                onDataChanged = { refreshData() }
+                onDataChanged = { refreshData() },
+                externalData = journals
             )
             AppDestination.INSIGHTS -> StatisticsScreen(modifier = Modifier.padding(innerPadding))
             AppDestination.SETTINGS -> SettingsScreen(modifier = Modifier.padding(innerPadding))
@@ -227,6 +209,43 @@ private fun appendEntry(
 }
 
 @Composable
+private fun TelemetryNavBar(selected: AppDestination, onSelect: (AppDestination) -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Tokens.BgDeep)
+            .navigationBarsPadding()
+    ) {
+        Hairline()
+        Row(Modifier.fillMaxWidth().height(62.dp)) {
+            AppDestination.entries.forEach { destination ->
+                val active = destination == selected
+                val tint = if (active) Tokens.PrimaryLight else Tokens.TextMuted
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clickable { onSelect(destination) },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier
+                            .width(28.dp)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
+                            .background(if (active) Tokens.PrimaryGradient else SolidColor(Color.Transparent))
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Icon(destination.icon, contentDescription = destination.label, tint = tint, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(destination.label.uppercase(), color = tint, style = EyebrowStyle.copy(fontSize = 9.5.sp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun JournalPickerDialog(
     journals: List<Journal>,
     onDismiss: () -> Unit,
@@ -234,33 +253,20 @@ private fun JournalPickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = DialogPanel,
-        title = {
-            Column {
-                Text("Choose journal", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                Text("Pick the collection where this sighting should live.", color = DialogTextDim, style = MaterialTheme.typography.bodyMedium)
-            }
-        },
+        title = { Text("Choose collection") },
         text = {
             if (journals.isEmpty()) {
-                Text("Create a journal first to log a sighting.", color = DialogTextDim)
+                Text("Create a collection first to log a ride.", color = Tokens.TextMuted)
             } else {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     journals.forEach { journal ->
-                        Button(
-                            onClick = { onSelect(journal.id) },
-                            colors = ButtonDefaults.buttonColors(containerColor = DialogPanelSoft),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp)
-                        ) { Text(journal.name, color = Color.White) }
+                        Pill(journal.name, selected = false, onClick = { onSelect(journal.id) }, count = journal.entries.size)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = DialogTextDim)
-            }
+            TextButton(onClick = onDismiss) { Text("Close", color = Tokens.TextMuted) }
         }
     )
 }
@@ -274,53 +280,31 @@ private fun CreateJournalDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = DialogPanel,
-        title = {
-            Column {
-                Text("Create journal", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                Text("Set up a new collection for manual sightings.", color = DialogTextDim, style = MaterialTheme.typography.bodyMedium)
-            }
-        },
+        title = { Text("New collection") },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Journal name") },
-                singleLine = true,
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = DialogAccent,
-                    unfocusedBorderColor = DialogPanelSoft,
-                    focusedContainerColor = DialogPanelSoft,
-                    unfocusedContainerColor = DialogPanelSoft,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedLabelColor = DialogAccent,
-                    unfocusedLabelColor = DialogTextDim,
-                    cursorColor = DialogAccent
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Rides are grouped into collections. Most people only need one.", color = Tokens.TextMuted)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Collection name") },
+                    placeholder = { Text("My rides") },
+                    singleLine = true,
+                    colors = telemetryFieldColors()
                 )
-            )
+            }
         },
         confirmButton = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text("Cancel", color = DialogTextDim)
-                }
-                Button(
-                    onClick = {
-                        val trimmed = name.trim()
-                        if (trimmed.isNotBlank()) onCreate(Journal(name = trimmed))
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = name.trim().isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = DialogAccent),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text("Create", color = Color(0xFF24160C))
-                }
-            }
+            TextButton(
+                onClick = {
+                    val trimmed = name.trim()
+                    if (trimmed.isNotBlank()) onCreate(Journal(name = trimmed))
+                },
+                enabled = name.trim().isNotBlank()
+            ) { Text("Create") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = Tokens.TextMuted) }
         }
     )
 }

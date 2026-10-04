@@ -110,7 +110,7 @@ enum JournalImportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unsupportedJSON:
-            return "The selected file is not a supported journal export."
+            return "The selected file is not a supported collection export."
         }
     }
 }
@@ -203,10 +203,10 @@ struct BusLogoView: View {
                     .scaledToFit()
             } else {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(AppTheme.panelSoft)
+                    .fill(AppTheme.surfaceAlt)
                     .overlay {
                         Image(systemName: "bus.fill")
-                            .foregroundStyle(AppTheme.textDim)
+                            .foregroundStyle(AppTheme.textMuted)
                     }
             }
         }
