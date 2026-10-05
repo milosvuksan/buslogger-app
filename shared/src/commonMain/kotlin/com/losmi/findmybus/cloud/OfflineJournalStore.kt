@@ -134,6 +134,10 @@ class OfflineJournalStore(
         ids.forEach(queries::deletePendingMutation)
     }
 
+    /** Moves still-queued edits of an entity onto the revision the server just acknowledged. */
+    fun rebasePendingMutations(namespace: String, entityType: String, entityId: String, revision: Long) =
+        queries.rebasePendingMutations(revision, namespace, entityType, entityId)
+
     fun cursor(namespace: String): Long = queries.selectSyncMetadata(namespace).executeAsOneOrNull()?.cursor ?: 0
 
     fun updateSyncMetadata(namespace: String, cursor: Long, error: String? = null) {

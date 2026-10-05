@@ -33,9 +33,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.cloud.AppCloudServices
 import com.losmi.findmybus.cloud.AuthState
+import com.losmi.findmybus.cloud.ConflictView
 import com.losmi.findmybus.cloud.JournalVersion
 import com.losmi.findmybus.cloud.SyncStatus
 import com.losmi.findmybus.ui.components.Eyebrow
+import com.losmi.findmybus.ui.components.Hairline
 import com.losmi.findmybus.ui.components.Panel
 import com.losmi.findmybus.ui.components.PrimaryButton
 import com.losmi.findmybus.ui.components.TelemetryIcons
@@ -62,8 +64,17 @@ fun CloudSyncSettings(
     var history by remember { mutableStateOf<List<JournalVersion>>(emptyList()) }
     var showHistory by remember { mutableStateOf(false) }
     var conflictRefresh by remember { mutableStateOf(0) }
-    val conflicts = remember(auth, conflictRefresh) {
-        AppCloudServices.local.conflicts(cloud.activeNamespace)
+    val conflicts = remember(auth, status, conflictRefresh) { cloud.conflictViews() }
+
+    fun resolve(conflict: ConflictView, choice: String) {
+        busy = true
+        scope.launch {
+            runCatching { cloud.resolveConflict(conflict.id, choice) }
+                .onSuccess { message = null; onDataChanged() }
+                .onFailure { message = it.message }
+            conflictRefresh++
+            busy = false
+        }
     }
 
     Panel {
@@ -165,20 +176,31 @@ fun CloudSyncSettings(
                     }
                     if (conflicts.isNotEmpty()) {
                         Eyebrow("Conflicts · ${conflicts.size}", color = Tokens.Warning)
+                        Text(
+                            "These changes clashed with another device. Pick which version to keep.",
+                            color = Tokens.TextMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         conflicts.forEach { conflict ->
-                            Column {
-                                Text("${conflict.entityType}: ${conflict.entityId}", color = Tokens.Text, style = monoStyle(12, FontWeight.Normal))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    TextButton(onClick = { scope.launch {
-                                        runCatching { cloud.resolveConflict(conflict.id, "local") }
-                                            .onSuccess { conflictRefresh++; onDataChanged() }
-                                            .onFailure { message = it.message }
-                                    } }) { Text("Keep mine") }
-                                    TextButton(onClick = { scope.launch {
-                                        runCatching { cloud.resolveConflict(conflict.id, "cloud") }
-                                            .onSuccess { conflictRefresh++; onDataChanged() }
-                                            .onFailure { message = it.message }
-                                    } }) { Text("Keep cloud") }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Hairline()
+                                Spacer(Modifier.height(6.dp))
+                                Text(conflict.title, color = Color.White, style = monoStyle(14))
+                                Text(conflict.detail, color = Tokens.TextSoft, style = MaterialTheme.typography.bodySmall)
+                                Text("This device: ${conflict.localSummary}", color = Tokens.TextMuted, style = monoStyle(11, FontWeight.Normal))
+                                Text("Cloud: ${conflict.cloudSummary}", color = Tokens.TextMuted, style = monoStyle(11, FontWeight.Normal))
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    TextButton(enabled = !busy, onClick = { resolve(conflict, "local") }) {
+                                        Text(if (conflict.localDeleted) "Delete it" else "Keep mine")
+                                    }
+                                    TextButton(enabled = !busy, onClick = { resolve(conflict, "cloud") }) {
+                                        Text(if (conflict.cloudDeleted) "Keep deleted" else if (conflict.localDeleted) "Keep it" else "Keep cloud")
+                                    }
+                                    if (conflict.canDelete && !conflict.localDeleted && !conflict.cloudDeleted) {
+                                        TextButton(enabled = !busy, onClick = { resolve(conflict, "delete") }) {
+                                            Text("Delete", color = Tokens.Danger)
+                                        }
+                                    }
                                 }
                             }
                         }

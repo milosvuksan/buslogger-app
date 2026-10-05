@@ -3,7 +3,13 @@ import SwiftUI
 private struct CloudConflict: Codable, Identifiable {
     let id: String
     let entityType: String
-    let entityId: String
+    let title: String
+    let detail: String
+    let localSummary: String
+    let cloudSummary: String
+    let localDeleted: Bool
+    let cloudDeleted: Bool
+    let canDelete: Bool
 }
 
 private struct CloudVersion: Codable, Identifiable {
@@ -153,23 +159,41 @@ struct CloudSyncCard: View {
         }
         if !conflicts.isEmpty {
             Eyebrow(text: "Conflicts · \(conflicts.count)", color: AppTheme.warning)
+            Text("These changes clashed with another device. Pick which version to keep.")
+                .font(.caption)
+                .foregroundStyle(AppTheme.textMuted)
             ForEach(conflicts) { conflict in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("\(conflict.entityType): \(conflict.entityId)")
-                        .font(.mono(12, .regular))
-                        .foregroundStyle(AppTheme.text)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(conflict.title)
+                        .font(.mono(14))
+                        .foregroundStyle(.white)
+                    Text(conflict.detail)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textSoft)
+                    Text("This device: \(conflict.localSummary)")
+                        .font(.mono(11, .regular))
+                        .foregroundStyle(AppTheme.textMuted)
+                    Text("Cloud: \(conflict.cloudSummary)")
+                        .font(.mono(11, .regular))
+                        .foregroundStyle(AppTheme.textMuted)
                     HStack {
-                        Button("Keep mine") { Task { await resolve(conflict, choice: "local") } }
-                        Button("Keep cloud") { Task { await resolve(conflict, choice: "cloud") } }
+                        Button(conflict.localDeleted ? "Delete it" : "Keep mine") { Task { await resolve(conflict, choice: "local") } }
+                        Button(conflict.cloudDeleted ? "Keep deleted" : conflict.localDeleted ? "Keep it" : "Keep cloud") { Task { await resolve(conflict, choice: "cloud") } }
+                        if conflict.canDelete && !conflict.localDeleted && !conflict.cloudDeleted {
+                            Button("Delete") { Task { await resolve(conflict, choice: "delete") } }
+                                .buttonStyle(GhostButtonStyle(color: AppTheme.danger))
+                        }
                     }
                     .buttonStyle(GhostButtonStyle())
+                    .disabled(busy)
                 }
+                .padding(.top, 6)
             }
         }
     }
 
     private func reloadConflicts() {
-        guard let data = cloud.bridge.conflictsJson().data(using: String.Encoding.utf8) else { return }
+        guard let data = cloud.bridge.conflictViewsJson().data(using: String.Encoding.utf8) else { return }
         conflicts = (try? JSONDecoder().decode([CloudConflict].self, from: data)) ?? []
     }
 
@@ -183,11 +207,14 @@ struct CloudSyncCard: View {
     }
 
     private func resolve(_ conflict: CloudConflict, choice: String) async {
+        busy = true
         do {
             try await cloud.bridge.resolveConflict(id: conflict.id, choice: choice)
             store.reloadFromCloudDatabase()
-            reloadConflicts()
         } catch { cloud.message = error.localizedDescription }
+        reloadConflicts()
+        cloud.refreshState()
+        busy = false
     }
 
     private func restore(_ version: CloudVersion) async {

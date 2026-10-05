@@ -42,10 +42,18 @@ only then replace the production binary.
 
 ## API summary
 
-- `POST /api/findmybus/sync`
+- `POST /api/findmybus/sync` — pass `snapshot: true` to get the full current state
+  instead of the event log (the web client does this on first sync)
 - `GET /api/findmybus/history/{journalId}`
 - `POST /api/findmybus/history/{versionId}/restore`
-- `POST /api/findmybus/conflicts/{conflictId}/resolve`
+- `POST /api/findmybus/conflicts/{conflictId}/resolve` — `choice` is `local`
+  (re-apply this device's version, including deletes), `cloud` (keep the
+  server copy) or `delete`; resolving an already-resolved conflict succeeds
+
+A revision mismatch only becomes a conflict when the versions really differ:
+deleting an already-deleted or missing record, or re-sending identical
+content, is accepted silently. Resolving a conflict emits a `conflict` event
+with the new status so every device drops it.
 
 All routes require a verified `users` auth token in the `Authorization` header.
 Never distribute superuser credentials or impersonation tokens in a client app.

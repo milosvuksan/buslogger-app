@@ -125,6 +125,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 deletePendingMutation:
 DELETE FROM pending_mutation WHERE mutation_id = ?;
 
+rebasePendingMutations:
+UPDATE pending_mutation SET base_revision = ? WHERE namespace = ? AND entity_type = ? AND entity_id = ?;
+
 deleteNamespaceMutations:
 DELETE FROM pending_mutation WHERE namespace = ?;
 

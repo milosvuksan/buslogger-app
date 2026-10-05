@@ -59,6 +59,7 @@ class JournalSyncBridge(
     fun signOut() = cloud.signOut()
 
     fun conflictsJson(): String = json.encodeToString(local.conflicts(cloud.activeNamespace))
+    fun conflictViewsJson(): String = json.encodeToString(cloud.conflictViews())
     @Throws(Exception::class) suspend fun resolveConflict(id: String, choice: String) = cloud.resolveConflict(id, choice)
     @Throws(Exception::class) suspend fun historyJson(journalId: String): String = json.encodeToString(cloud.history(journalId))
     @Throws(Exception::class) suspend fun restoreVersion(id: String) = cloud.restoreVersion(id)

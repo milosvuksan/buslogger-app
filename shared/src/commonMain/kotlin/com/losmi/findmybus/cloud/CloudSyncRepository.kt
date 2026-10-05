@@ -87,7 +87,10 @@ class CloudSyncRepository(
     private suspend fun exchange(token: String, namespace: String) {
         var hasMore: Boolean
         do {
-            val mutations = local.pendingMutations(namespace)
+            // Only the oldest queued edit per entity goes out each round: later edits of the same
+            // ride/collection are rebased onto the revision it produces instead of conflicting with it.
+            val seen = HashSet<Pair<String, String>>()
+            val mutations = local.pendingMutations(namespace).filter { seen.add(it.entityType to it.entityId) }
             val response = api.sync(
                 token,
                 SyncRequest(deviceId, platform, deviceName, local.cursor(namespace), mutations)
@@ -95,6 +98,12 @@ class CloudSyncRepository(
             if (response.fullResync) local.resetSyncedData(namespace)
             local.applyChanges(namespace, response.changes)
             local.markMutationsProcessed(mutations.map { it.mutationId })
+            mutations.zip(response.results).forEach { (mutation, result) ->
+                val revision = result.revision
+                if (revision != null && result.conflict == null) {
+                    local.rebasePendingMutations(namespace, mutation.entityType, mutation.entityId, revision)
+                }
+            }
             local.updateSyncMetadata(namespace, response.cursor)
             hasMore = response.hasMore || (mutations.isNotEmpty() && local.pendingMutations(namespace, 1).isNotEmpty())
         } while (hasMore)
@@ -108,11 +117,19 @@ class CloudSyncRepository(
         sync()
     }
 
+    /** [choice] is `local` (keep this device's version), `cloud` (keep the server's) or `delete`. */
     suspend fun resolveConflict(conflictId: String, choice: String) {
-        api.resolveConflict(requireToken(), conflictId, choice, deviceId)
-        local.markConflictResolved(conflictId, choice)
+        try {
+            api.resolveConflict(requireToken(), conflictId, choice, deviceId)
+        } catch (e: PocketBaseException) {
+            // A conflict the server no longer has (resolved on another device) must not stay stuck here.
+            if (e.status != 404) throw e
+        }
+        local.markConflictResolved(conflictId, if (choice == "cloud") "cloud" else "local")
         sync()
     }
+
+    fun conflictViews(): List<ConflictView> = local.conflicts(activeNamespace).map(ConflictView::from)
 
     /** Keeps foreground realtime alive and reconnects; events only trigger the normal cursor sync. */
     suspend fun watchRealtime() {
