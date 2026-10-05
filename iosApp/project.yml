@@ -24,6 +24,7 @@ targets:
         PRODUCT_NAME: "Bus Logger"
         POCKETBASE_URL: "${POCKETBASE_URL}"
         INFOPLIST_FILE: Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: 5.10
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
