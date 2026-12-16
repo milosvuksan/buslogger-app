@@ -1,16 +1,64 @@
 # BusLogger · Mobile
 
-**A personal transit journal for Novi Sad and Belgrade.** Record a single ride or a whole year of commutes. Browse routes and stations offline. Sign in only if you want to sync.
+Log a ride in **Novi Sad or Belgrade**, find your stop offline and see how much time you spend on each line. Start with a guest journal on Android, iPhone or iPad. Sign in if you want to sync across devices.
 
-[Android](#android) · [iOS](#ios) · [How to log a ride](#on-the-bus) · [Project page](https://losmi.rs/projects/app/fmb)
-
-`buslogger-app` contains the Android and iOS apps, their shared Kotlin code and offline resources. The website, PocketBase backend and transit data tools live in [buslogger-web](https://github.com/milosvuksan/buslogger-web).
+[Project page](https://losmi.rs/projects/app/buslogger.html) · [Build the apps](#build-the-apps) · [Contribute](#contributing) · [Rider guide](#on-the-bus) · [Web and backend](https://github.com/milosvuksan/buslogger-web)
 
 | Platform | Interface | Minimum version |
 | --- | --- | --- |
 | [Android](app/) | Kotlin and Jetpack Compose | Android 7.0 · API 24 |
 | [iPhone and iPad](iosApp/) | SwiftUI and XcodeGen | iOS 16 |
 | [Shared core](shared/) | Kotlin Multiplatform and SQLDelight | Used by both clients |
+
+## Contributing
+
+Is a stop hard to select? Did a ride count twice? [Open a mobile issue](https://github.com/milosvuksan/buslogger-app/issues/new) with the app version, device, OS, city and steps to reproduce it. Tell us what you expected and what happened. A short report with a sample trip helps even if you’ve never written code.
+
+| If you want to work on… | Start here |
+| --- | --- |
+| Android screens and controls | [Compose screens](app/src/main/java/com/losmi/findmybus/ui/screens/) and [UI logic tests](app/src/test/java/com/losmi/findmybus/ui/screens/) |
+| iPhone and iPad layouts | [SwiftUI views](iosApp/Sources/UI/) and [accessibility checks](iosApp/README.md#accessibility-checks-on-ios) |
+| Ride times on both platforms | [Shared time calculations](shared/src/commonMain/kotlin/com/losmi/findmybus/util/RideTime.kt) and [their tests](shared/src/commonTest/kotlin/com/losmi/findmybus/util/RideTimeTest.kt) |
+| A missing stop or incorrect route | [Report a data correction in buslogger-web](https://github.com/milosvuksan/buslogger-web/issues/new) with the city, line, direction, stop code and a public source |
+
+**Try an overnight ride.** Enter 23:55 as the boarding time and 00:10 as the exit. Only after you confirm **Exit next day** should Stats add 15 minutes to the boarding date. If you see a different total, tell us which screen showed it.
+
+For a pull request, fork this repository and make a focused change on a branch. Run the [Android checks](#android) for Android or shared code and follow the [iOS guide](#ios) for SwiftUI changes. Tell us which platforms you tested and what you couldn’t check. For a visual change, include a screenshot with sample data. Keep personal trips, accounts and location history out of public reports.
+
+## Build the apps
+
+Clone this repository or substitute your fork’s URL below. Both apps read the sync URL from `.env` at build time, even if you plan to use guest mode. The [example](.env.example) contains a public HTTPS URL that gets bundled into the app. Keep credentials out of this file.
+
+```sh
+git clone https://github.com/milosvuksan/buslogger-app.git
+cd buslogger-app
+cp -n .env.example .env
+```
+
+For local testing, use a guest journal with made-up rides. To test account sync, set `POCKETBASE_URL` to your own HTTPS endpoint before building.
+
+### Android
+
+Install Android SDK Platform 37.2 and configure the SDK in Android Studio or through `ANDROID_HOME`. The [Gradle configuration](gradle/gradle-daemon-jvm.properties) specifies JetBrains Runtime 21. Use the included Gradle wrapper.
+
+```sh
+./gradlew :app:assembleDebug
+./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug
+```
+
+Find the debug APK under `app/build/outputs/apk/debug/`.
+
+### iOS
+
+Use a Mac with Xcode and XcodeGen installed.
+
+```sh
+brew install xcodegen
+./iosApp/generate-project.sh
+open iosApp/BusLogger.xcodeproj
+```
+
+Select the **BusLogger** scheme. The pre-build phase runs `:shared:embedAndSignAppleFrameworkForXcode`. See the [iOS guide](iosApp/README.md) for signing, privacy, accessibility and device checks.
 
 ## On the bus
 
@@ -40,39 +88,6 @@ In **Logbook**, filter by collection, date or search, then choose **Mark as ride
 Compare your most frequent line, month and weekday. Check the median ride time, open a vehicle’s history or compare stop pairs in each direction.
 
 Stats use local clock times. Weeks start Monday. A ride from 23:55 to 00:10 counts as 15 minutes on the boarding date after you confirm **Exit next day**. Trips with missing or equal times only count toward frequency. Older entries can be classified in Logbook.
-
-## Build the apps
-
-Clone the repository and copy the public endpoint template once. Both builds read the sync service URL from the root `.env`. Use your own HTTPS endpoint for development against a separate server. The URL is embedded in the apps. Keep credentials out of it.
-
-```sh
-git clone https://github.com/milosvuksan/buslogger-app.git
-cd buslogger-app
-cp -n .env.example .env
-```
-
-### Android
-
-Install Android SDK Platform 37.2 and configure the SDK in Android Studio or through `ANDROID_HOME`. Use the included Gradle wrapper.
-
-```sh
-./gradlew :app:assembleDebug
-./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug
-```
-
-Find the debug APK under `app/build/outputs/apk/debug/`.
-
-### iOS
-
-Use a Mac with Xcode and XcodeGen installed.
-
-```sh
-brew install xcodegen
-./iosApp/generate-project.sh
-open iosApp/BusLogger.xcodeproj
-```
-
-Select the **BusLogger** scheme. The pre-build phase runs `:shared:embedAndSignAppleFrameworkForXcode`. See the [iOS guide](iosApp/README.md) for signing, privacy, accessibility and device checks.
 
 ## Offline maps and sync
 
