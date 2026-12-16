@@ -1,45 +1,74 @@
-## Bus Logger
+# BusLogger · Mobile
 
-## Disclaimer
+**A personal transit journal for Novi Sad and Belgrade.** Record the bus you spotted, the ride you took, or a whole year of commutes. Browse routes and stations offline. Sign in only if you want to sync.
 
-This project is an independent, non-commercial open-source initiative developed for **educational and research purposes** only. 
+[Android](#android) · [iOS](#ios) · [How to log a ride](#on-the-bus) · [Web app and backend](https://github.com/milosvuksan/buslogger) · [Project page](https://losmi.rs/projects/app/fmb)
 
-* **No Affiliation:** This project is not affiliated with, authorized, maintained, sponsored, or endorsed by JGSP Novi Sad, NSMART, BusLogic, or any of their affiliates or subsidiaries.
-* **Data Ownership:** All trademarks, service marks, and transit data remain the property of their respective owners. 
-* **Use at Your Own Risk:** This software is provided "as is," without warranty of any kind. The developer is not responsible for any consequences resulting from the use of this software, including but not limited to service interruptions or account suspensions by the data provider.
-* **Compliance:** Users are encouraged to respect the official Terms of Service of the transit provider.
+| Platform | Interface | Minimum version |
+| --- | --- | --- |
+| [Android](app/) | Kotlin and Jetpack Compose | Android 7.0 · API 24 |
+| [iPhone and iPad](iosApp/) | SwiftUI and XcodeGen | iOS 16 |
+| [Shared core](shared/) | Kotlin Multiplatform and SQLDelight | Used by both clients |
 
+## On the bus
 
-I built this app as a way to automate and make my bus journaling easier. 
+1. **Choose your network.** Use Novi Sad, Belgrade or both. Existing journals start in Novi Sad. Enable a second city under **Settings → Transport networks**.
+2. **Start a ride.** Enter a line or vehicle number. Choose a stop on the map, search for it, or allow a single foreground location fix. The app filters by line before suggesting up to five nearby stations. Coordinates stay on the device.
+3. **Get off.** Choose **Close log**, check the exit time and optionally select an exit stop. The app updates the original entry. For a completed trip, enter both times together. A sighting never starts a ride.
+4. **Review your travel.** Compare lines and vehicles by frequency or time on board. Vehicles are grouped by city, mode and operator. An unnumbered BG Voz trip counts toward travel time without adding a vehicle.
 
-This app uses the NSmart API to find all the buses currently driving, allowing the user to check what buses are on each line or where a specific garage number is. 
+Stats use local clock times. Weeks start Monday. A ride from 23:55 to 00:10 counts as 15 minutes on the boarding date after you confirm **Exit next day**. Trips with missing or equal times only count toward frequency. Older entries can be classified in Logbook.
 
-The user can also log every bus they've been in or seen using the journal feature.
+## Build the apps
 
-## Platforms
+Clone the repository and copy the public endpoint template once. Both builds read `POCKETBASE_URL` from the root `.env`. Use your own HTTPS endpoint for development against a separate server. The URL is embedded in the apps. Keep credentials out of it.
 
-- `app/`: Android application
-- `shared/`: Kotlin Multiplatform shared models, serializers, and analytics
-- `iosApp/`: SwiftUI iOS host scaffold generated through XcodeGen on macOS
+```sh
+git clone https://github.com/milosvuksan/FindMyBusApp.git
+cd FindMyBusApp
+cp -n .env.example .env
+```
 
-## iOS setup
+### Android
 
-On a Mac:
+Install Android SDK Platform 36 and configure the SDK in Android Studio or through `ANDROID_HOME`. Use the included Gradle wrapper.
 
-1. Install XcodeGen: `brew install xcodegen`
-2. Run `./iosApp/generate-project.sh`
-3. Open `iosApp/BusLogger.xcodeproj`
-4. Build the `BusLogger` scheme in Xcode
+```sh
+./gradlew :app:assembleDebug
+./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest :app:lintDebug
+```
 
-The generated Xcode project runs `:shared:embedAndSignAppleFrameworkForXcode` before each build so the SwiftUI app uses the current Kotlin framework.
+Find the debug APK under `app/build/outputs/apk/debug/`.
 
-## Optional cloud sync
+### iOS
 
-The app includes an offline-first PocketBase sync layer with email accounts, conflict handling, and whole-journal version history. Guest mode remains fully usable. Both platform builds read the public endpoint from the root `.env` file.
+Use a Mac with Xcode and XcodeGen installed.
 
-- Set `POCKETBASE_URL` in `.env`; it is a public endpoint, not a credential.
-- Build Android normally with `./gradlew :app:assembleDebug`.
-- Generate the iOS project with `./iosApp/generate-project.sh`; it exports `.env` for XcodeGen and places the same URL into the processed Info.plist.
-- Never commit `pb_data`, PocketBase binaries, encryption keys, SMTP credentials, or object-storage credentials.
+```sh
+brew install xcodegen
+./iosApp/generate-project.sh
+open iosApp/BusLogger.xcodeproj
+```
 
-To learn more about the app visit https://losmi.rs/projects/app/fmb
+Select the **BusLogger** scheme. The pre-build phase runs `:shared:embedAndSignAppleFrameworkForXcode`. See the [iOS guide](iosApp/README.md) for signing, privacy, accessibility and device checks.
+
+## Data and sync
+
+Both builds package [the same offline maps and fleet snapshots](web/public/network/). The folder name is part of the mobile build configuration. No Node installation is required to build the apps.
+
+- [Novi Sad catalog](transit/README.md) · [Belgrade coverage and attribution](docs/BELGRADE.md) · [Fleet sources](docs/FLEET-CATALOG.md)
+- [Mobile interface notes](docs/MOBILE-UX.md) · [Interactive design preview](https://github.com/milosvuksan/buslogger/tree/main/prototype)
+- [Current web source and combined PocketBase backend](https://github.com/milosvuksan/buslogger) · [Server rollout](https://github.com/milosvuksan/buslogger/blob/main/docs/PRODUCTION.md)
+
+Guest journals work offline. Optional sync includes conflict resolution and collection history. JSON exports preserve local boarding and exit times as `timeOfSighting` and `exitTime`, plus the open ride flag `isOpen`. Older records default to closed. Back up important journals before switching devices.
+
+Check the pinned transit data with Python 3.
+
+```sh
+python3 transit/catalog.py validate
+python3 -m unittest discover -s transit/tests
+```
+
+## Independence and credits
+
+BusLogger is an independent, non-commercial educational and research project. JGSP Novi Sad, NSMART, BusLogic, Grad Beograd, GSP Beograd and Srbijavoz have no affiliation with the project and do not endorse it. Trademarks and source data belong to their respective owners. Respect provider terms and the licenses listed in the source notes. The software is supplied as is, without warranty. Use it at your own risk.
