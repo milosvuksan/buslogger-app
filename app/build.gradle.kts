@@ -16,13 +16,13 @@ val pocketBaseUrl = environment["POCKETBASE_URL"]
 extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     namespace = "com.losmi.findmybus"
     compileSdk {
-        version = release(36)
+        version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
         applicationId = "com.losmi.findmybus"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "3.0.0"
 
@@ -72,10 +72,11 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material)
-    implementation("androidx.preference:preference-ktx:1.2.1")
-    implementation("org.maplibre.gl:android-sdk:11.8.4")
-    implementation("com.google.android.gms:play-services-location:21.3.0")
-    implementation("com.google.accompanist:accompanist-permissions:0.36.0")
+    implementation(libs.androidx.compose.icons.core)
+    implementation(libs.androidx.preference.ktx)
+    implementation(libs.maplibre)
+    implementation(libs.play.services.location)
+    implementation(libs.accompanist.permissions)
     testImplementation(kotlin("test-junit"))
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

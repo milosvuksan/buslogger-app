@@ -33,7 +33,7 @@ cp -n .env.example .env
 
 ### Android
 
-Install Android SDK Platform 36 and configure the SDK in Android Studio or through `ANDROID_HOME`. Use the included Gradle wrapper.
+Install Android SDK Platform 37.2 and configure the SDK in Android Studio or through `ANDROID_HOME`. Use the included Gradle wrapper.
 
 ```sh
 ./gradlew :app:assembleDebug

@@ -41,7 +41,7 @@ kotlin {
             implementation(libs.sqldelight.android.driver)
         }
         androidUnitTest.dependencies {
-            implementation("app.cash.sqldelight:sqlite-driver:2.3.2")
+            implementation(libs.sqldelight.sqlite.driver)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
@@ -60,7 +60,9 @@ sqldelight {
 
 extensions.configure<com.android.build.api.dsl.LibraryExtension> {
     namespace = "com.losmi.findmybus.shared"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         minSdk = 24
