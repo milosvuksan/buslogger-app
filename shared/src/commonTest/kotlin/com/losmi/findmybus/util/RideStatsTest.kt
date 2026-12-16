@@ -10,6 +10,30 @@ class RideStatsTest {
     private fun ride(date: String, start: String = "08:00", exit: String = "08:10", bus: String = "100", line: String = "4") =
         JournalEntry(garageNumber = bus, dateOfSighting = date, timeOfSighting = start, exitTime = exit, lineNumber = line, entryKind = "ride")
 
+    @Test fun overviewCountsUnclassifiedLogsOnTheirOwnDays() {
+        val entries = listOf("10", "11", "12", "15").map { day ->
+            ride("2026-12-$day").copy(entryKind = "unknown")
+        }
+        val result = TravelInsights.overview(entries, "2026-12-16")
+        assertEquals(listOf(1, 1, 1, 0, 0, 1, 0), result.days.map { it.value })
+        assertEquals(4, result.total)
+        assertEquals(4, result.topLines.single().value)
+        assertEquals("—", result.duration)
+    }
+
+    @Test fun overviewRanksAllLogsButTimesOnlyConfirmedRidesWithinTheWeek() {
+        val trip = ride("2026-12-10", "23:55", "00:10").copy(exitNextDay = true)
+        val result = TravelInsights.overview(listOf(
+            trip, trip.copy(entryKind = "sighting"), trip.copy(entryKind = "unknown"),
+            trip.copy(dateOfSighting = "2026-12-09"), trip.copy(dateOfSighting = "2026-12-17"),
+            trip.copy(dateOfSighting = "invalid"), trip.copy(networkId = "belgrade", exitNextDay = false),
+            trip.copy(dateOfSighting = "2026-12-16", lineNumber = "", isOpen = true, exitTime = "")
+        ), "2026-12-16")
+        assertEquals(5, result.total)
+        assertEquals("15m", result.duration)
+        assertEquals(listOf(4, 1), result.topLines.map { it.value })
+    }
+
     @Test fun patternsUseBoardingDatesAndOnlyConfirmedDurations() {
         val records = listOf(
             ride("2024-12-31", "23:55", "00:10").copy(exitNextDay = true),

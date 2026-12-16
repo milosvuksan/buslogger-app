@@ -1,6 +1,8 @@
 package com.losmi.findmybus.util
 
+import com.losmi.findmybus.model.InsightPoint
 import com.losmi.findmybus.model.Journal
+import com.losmi.findmybus.platform.currentDateIsoString
 import com.losmi.findmybus.model.JournalEntry
 import com.losmi.findmybus.model.RideStationSelection
 
@@ -26,6 +28,14 @@ data class StationVisits(
     val exits: Int,
     val networkId: String = "novi_sad"
 )
+
+class LogbookActivity internal constructor(
+    val days: List<InsightPoint>,
+    val topLines: List<InsightPoint>,
+    val duration: String
+) {
+    val total = days.sumOf { it.value }
+}
 
 data class StationPair(val label: String, val rides: Int)
 
@@ -85,10 +95,34 @@ object TravelInsights {
     fun summarizeFor(journals: List<Journal>, journalId: String?, networkId: String): TravelSummary =
         summarizeScoped(journals, journalId, networkId, "")
 
-    fun summarizeScoped(journals: List<Journal>, journalId: String?, networkId: String, mode: String): TravelSummary {
-        val entries = journals.filter { journalId == null || it.id == journalId }.flatMap { it.entries }
+    private fun scopedEntries(journals: List<Journal>, journalId: String?, networkId: String, mode: String) =
+        journals.filter { journalId == null || it.id == journalId }.flatMap { it.entries }
             .filter { (networkId.isBlank() || it.networkId == networkId) && (mode.isBlank() || it.mode == mode) }
-        return summarizeEntries(entries)
+
+    fun summarizeScoped(journals: List<Journal>, journalId: String?, networkId: String, mode: String): TravelSummary =
+        summarizeEntries(scopedEntries(journals, journalId, networkId, mode))
+
+    fun overviewScoped(journals: List<Journal>, networkId: String, mode: String): LogbookActivity =
+        overview(scopedEntries(journals, null, networkId, mode))
+
+    /** Count every entry in the chart and ranks. Only confirmed ride durations add time. */
+    fun overview(entries: List<JournalEntry>, today: String = currentDateIsoString()): LogbookActivity {
+        val days = buildDailyActivity(entries, 7, today)
+        val week = days.map { it.label }.toSet()
+        val counts = mutableMapOf<String, Int>()
+        var seconds = 0L
+        for (entry in entries) {
+            val date = entry.dateOfSighting.take(10)
+            if (date > today || parseIsoDateOrNull(date) == null) continue
+            val line = if (entry.networkId == "novi_sad") entry.lineKey.uppercase() else entry.lineKey
+            if (line.isNotBlank()) counts[line] = (counts[line] ?: 0) + 1
+            if (entry.entryKind == "ride" && entry.dateOfSighting in week) {
+                seconds += rideSeconds(entry.timeOfSighting, entry.exitTime, entry.exitNextDay) ?: 0
+            }
+        }
+        val top = counts.map { InsightPoint(it.key, it.value) }
+            .sortedWith(compareByDescending<InsightPoint> { it.value }.thenBy { it.label }).take(3)
+        return LogbookActivity(days, top, if (seconds > 0) durationText(seconds) else "—")
     }
 
     fun summarizeEntries(entries: List<JournalEntry>): TravelSummary {
