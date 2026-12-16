@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import shared
 
 @MainActor
 final class JournalStore: ObservableObject {
@@ -8,36 +9,180 @@ final class JournalStore: ObservableObject {
     @Published var loadError: String?
     @Published var lineOptions: [IOSLineOption] = []
     @Published var busModels: [String] = []
+    @Published private(set) var fleets: [String:FleetCatalog] = [:]
+    @Published private(set) var refreshingFleets = Set<String>()
+    @Published private(set) var fleetStatus = [String:String]()
 
-    private let storageKey = "ios_journals"
-    private let defaultJournalKey = "ios_default_journal"
-    private let lineOptionsKey = "ios_line_options"
-    private let busModelsKey = "ios_bus_models"
+    private func loadOfflineFleets() {
+        for city in transitCities {
+            if let cached = cloud.catalog.cachedFleet(networkId: city) {
+                fleets[city] = cached
+            } else if let url = Bundle.main.url(forResource: "fleet-" + city, withExtension: "json", subdirectory: "network"),
+                      let raw = try? String(contentsOf: url, encoding: .utf8) {
+                fleets[city] = cloud.catalog.bundledFleet(networkId: city, raw: raw)
+            }
+        }
+    }
+
+    func refreshFleet(_ city: String) async {
+        guard refreshingFleets.insert(city).inserted else { return }
+        defer { refreshingFleets.remove(city) }
+        do {
+            let catalog = try await cloud.catalog.refreshFleet(networkId: city)
+            fleets[city] = catalog
+            fleetStatus[city] = "Up to date"
+        } catch {
+            fleetStatus[city] = "Update unavailable · Using offline suggestions"
+        }
+    }
+
+    func availableModels(city: String, mode: String) -> [String] {
+        let personal = personalModels(city: city)
+        if let catalog = fleets[city] {
+            return catalog.modelNames(mode: mode, personal: personal)
+        }
+        if city == "belgrade" {
+            return Array(Set((IOSFleet.shared.models[mode] ?? []) + personal)).sorted()
+        }
+        return busModels
+    }
+
+    @Published var preferences = IOSNetworkPreferences()
+    @Published var cityScope = ""
+    @Published var modeScope = ""
+    @Published var needsCitySetup = false
+    @Published var presetCity = "novi_sad"
+
+    var activeCity: String {
+        if preferences.enabled.contains(cityScope) { return cityScope }
+        if preferences.enabled.contains("belgrade") && !modeScope.isEmpty && modeScope != "bus" { return "belgrade" }
+        return preferences.defaultNetwork
+    }
+    var scopedCity: String { preferences.enabled.count == 1 ? preferences.defaultNetwork : cityScope }
+    func visible(_ entry: IOSJournalEntry) -> Bool {
+        preferences.enabled.contains(entry.networkId) && (scopedCity.isEmpty || entry.networkId == scopedCity)
+            && (modeScope.isEmpty || entry.mode == modeScope)
+    }
+    var visibleJournals: [IOSJournal] {
+        journals.compactMap { journal in
+            guard journal.networkId.isEmpty || (preferences.enabled.contains(journal.networkId)
+                && (scopedCity.isEmpty || journal.networkId == scopedCity)
+                && (modeScope.isEmpty || modeScope == "bus" || journal.networkId == "belgrade")) else { return nil }
+            var copy = journal
+            copy.entries = journal.entries.filter(visible)
+            return copy
+        }
+    }
+    func destination(_ city: String) -> IOSJournal? {
+        let options = journals.filter { $0.accepts(city) }
+        return options.first { $0.id == preferences.defaults[city] }
+            ?? options.first { $0.id == selectedJournalID } ?? options.first
+    }
+    func setLogDetail(_ value: LogDetail) {
+        let old = preferences.logDetail
+        preferences.logDetail = value.rawValue
+        if !persistCloudSettings() { preferences.logDetail = old }
+    }
+
+    func configure(_ cities: [String]) {
+        guard !cities.isEmpty else { return }
+        preferences.enabled = cities
+        if !cities.contains(preferences.defaultNetwork) { preferences.defaultNetwork = cities[0] }
+        presetCity = preferences.defaultNetwork
+        cityScope = ""
+        modeScope = ""
+        persistCloudSettings()
+        needsCitySetup = false
+    }
+    func setDestination(city: String, journalID: String) {
+        preferences.defaults[city] = journalID
+        if city == activeCity { selectedJournalID = journalID }
+        persistCloudSettings()
+    }
+    func moveToBelgrade(_ original: IOSJournal, ids: Set<String>, target: String, mode: String) -> Bool {
+        guard !ids.isEmpty, transitModes.contains(mode), let source = journals.firstIndex(of: original),
+              let dest = journals.firstIndex(where: { $0.id == target && $0.accepts("belgrade") }),
+              preferences.enabled.contains("belgrade") else {
+            loadError = "The collection changed. Review your selection."
+            return false
+        }
+        var moving = original.entries.filter { ids.contains($0.id) && $0.networkId == "novi_sad" }
+        guard moving.count == ids.count, source == dest || journals[dest].entries.allSatisfy({ !ids.contains($0.id) }) else {
+            loadError = "Some entries changed. Review your selection."
+            return false
+        }
+        for i in moving.indices {
+            moving[i].networkId = "belgrade"
+            moving[i].boardingStation = nil
+            moving[i].exitStation = nil
+            moving[i].routeId = ""
+            moving[i].mode = mode
+            moving[i].operatorId = mode == "bg_voz" ? "Srbijavoz" : ""
+            moving[i].serviceNumber = ""
+            moving[i].vehicleId = ""
+        }
+        journals[source].entries.removeAll { ids.contains($0.id) }
+        journals[dest].entries.append(contentsOf: moving)
+        journals[dest].entries.sort { $0.sightingSortKey > $1.sightingSortKey }
+        return persist()
+    }
+
+    private var snapshot: JournalSnapshot?
+    var namespace: String? { snapshot?.namespace }
+
+    var busSuggestions: [BusSuggestion] {
+        TravelInsights.shared.suggestions(journals: snapshot?.journals ?? [])
+    }
+
+    func travelSummary(for journalId: String?) -> TravelSummary {
+        TravelInsights.shared.summarizeScoped(journals: snapshot?.journals ?? [], journalId: journalId, networkId: scopedCity, mode: modeScope)
+    }
+
+    func classifyUnknown(in original: IOSJournal, ids: Set<String>, as kind: String) {
+        guard ["ride", "sighting"].contains(kind), let index = journals.firstIndex(of: original) else {
+            loadError = "This collection changed. Review it before classifying entries."
+            return
+        }
+        journals[index].entries = original.entries.map { entry in
+            guard entry.entryKind == "unknown", ids.contains(entry.id) else { return entry }
+            var updated = entry
+            updated.entryKind = kind
+            return updated
+        }
+        persist()
+    }
     private var defaultLineOptions: [IOSLineOption] = []
     private var defaultBusModels: [String] = []
     private let cloud = IOSCloudSyncService.shared
 
     init() {
         loadReferenceData()
-        load()
+        loadOfflineFleets()
+        reloadFromCloudDatabase()
+        migrateLegacyJournals()
+        needsCitySetup = cloud.firstDatabaseLaunch && journals.isEmpty && !cloud.bridge.isSignedIn()
+        presetCity = preferences.defaultNetwork
     }
 
     var selectedJournal: IOSJournal? {
-        guard let selectedJournalID else { return journals.first }
-        return journals.first(where: { $0.id == selectedJournalID }) ?? journals.first
+        let ids = Set(visibleJournals.map(\.id))
+        if let selected = journals.first(where: { $0.id == selectedJournalID && ids.contains($0.id) }) {
+            return selected
+        }
+        return destination(activeCity) ?? journals.first { ids.contains($0.id) }
     }
 
     var allEntries: [IOSJournalEntry] {
-        journals.flatMap(\.entries)
+        visibleJournals.flatMap(\.entries)
     }
 
     var homeStats: IOSHomeStats {
         let entries = allEntries
         let totalLogs = entries.count
-        let uniqueBuses = Set(entries.map(\.garageNumber).filter { !$0.isEmpty }).count
-        let uniqueLines = Set(entries.map(\.lineNumber).filter { !$0.isEmpty }).count
-        let repeatRatePercent = totalLogs == 0 ? 0 : Int((Double(max(totalLogs - uniqueBuses, 0)) / Double(totalLogs)) * 100)
-        let coveragePercent = min(Int((Double(uniqueBuses) / 450.0) * 100), 100)
+        let uniqueBuses = Set(entries.map(\.vehicleKey).filter { !$0.isEmpty }).count
+        let uniqueLines = Set(entries.map(\.lineKey).filter { !$0.isEmpty }).count
+        let identified = entries.filter { !$0.vehicleKey.isEmpty }.count
+        let repeatRatePercent = identified == 0 ? 0 : 100 * (identified - uniqueBuses) / identified
         let busiestMonth = entryDates(entries)
             .reduce(into: [String: Int]()) { counts, date in
                 counts[monthLabel(for: date), default: 0] += 1
@@ -50,7 +195,6 @@ final class JournalStore: ObservableObject {
             uniqueLines: uniqueLines,
             currentStreak: currentStreak(entries: entries),
             repeatRatePercent: repeatRatePercent,
-            coveragePercent: coveragePercent,
             busiestMonthLabel: busiestMonth?.key ?? "No data",
             busiestMonthCount: busiestMonth?.value ?? 0
         )
@@ -88,8 +232,8 @@ final class JournalStore: ObservableObject {
             .filter { !$0.garageNumber.isEmpty && formatter.date(from: String($0.dateOfSighting.prefix(10))) != nil }
             .reduce(into: [String: String]()) { result, entry in
                 let date = String(entry.dateOfSighting.prefix(10))
-                if let existing = result[entry.garageNumber], existing <= date { return }
-                result[entry.garageNumber] = date
+                if let existing = result[entry.vehicleKey], existing <= date { return }
+                result[entry.vehicleKey] = date
             }
         return firstRides.values.filter { $0 >= startLabel && $0 <= endLabel }.count
     }
@@ -97,13 +241,15 @@ final class JournalStore: ObservableObject {
     func insightsSummary(for journalID: String?) -> IOSInsightsSummary {
         let entries = journalEntries(for: journalID)
         let totalLogs = entries.count
-        let uniqueBuses = Set(entries.map(\.garageNumber).filter { !$0.isEmpty }).count
-        let repeatRatePercent = totalLogs == 0 ? 0 : Int((Double(max(totalLogs - uniqueBuses, 0)) / Double(totalLogs)) * 100)
-        let singleBuses = entries.filter { $0.busSize.caseInsensitiveCompare("Single") == .orderedSame }.count
-        let doubleBuses = entries.filter { $0.busSize.caseInsensitiveCompare("Double") == .orderedSame }.count
+        let uniqueBuses = Set(entries.map(\.vehicleKey).filter { !$0.isEmpty }).count
+        let identified = entries.filter { !$0.vehicleKey.isEmpty }.count
+        let repeatRatePercent = identified == 0 ? 0 : 100 * (identified - uniqueBuses) / identified
+        let sizes = entries.filter { $0.mode != "tram" && $0.mode != "bg_voz" }
+            .map { $0.busSize.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { $0.isEmpty ? "Unknown" : $0 }
 
         let topLines = rankedPoints(
-            from: entries.compactMap { $0.lineNumber.isEmpty ? nil : $0.lineNumber },
+            from: entries.compactMap { $0.lineNumber.isEmpty ? nil : $0.lineKey },
             limit: 6,
             sortByCountOnly: true
         )
@@ -113,7 +259,9 @@ final class JournalStore: ObservableObject {
             sortByCountOnly: true
         )
         let garageRanges = rankedPoints(
-            from: entries.map { garageRange(for: $0.garageNumber) },
+            from: entries.filter { !$0.vehicleKey.isEmpty }.map { entry in
+                entry.networkId == "novi_sad" ? garageRange(for: entry.garageNumber) : "BG · " + modeName(entry.mode)
+            },
             limit: nil,
             sortByCountOnly: false
         )
@@ -142,8 +290,7 @@ final class JournalStore: ObservableObject {
             uniqueBuses: uniqueBuses,
             currentStreak: currentStreak(entries: entries),
             repeatRatePercent: repeatRatePercent,
-            singleBuses: singleBuses,
-            doubleBuses: doubleBuses,
+            sizeCounts: rankedPoints(from: sizes, limit: nil, sortByCountOnly: true),
             topLineLabel: topLines.first?.label ?? "No route data",
             topLineCount: topLines.first?.value ?? 0,
             topModelLabel: topModels.first?.label ?? "Unknown",
@@ -159,46 +306,36 @@ final class JournalStore: ObservableObject {
         )
     }
 
-    func load() {
-        if let synced = decodeCloudJournals(), !synced.isEmpty {
-            journals = synced
-        } else if let data = UserDefaults.standard.data(forKey: storageKey),
-           let decoded = try? JSONDecoder().decode([IOSJournal].self, from: data),
-           !decoded.isEmpty {
-            journals = decoded
-            if decoded != bundledSampleJournals() {
-                persistToCloudDatabase(queueChanges: false)
-            }
-        } else {
-            loadSample()
+    // Only pre-database installs have unscoped journals that can be identified as guest data.
+    // Later releases also wrote signed-in rides here, so never use this key as a fallback.
+    private func migrateLegacyJournals() {
+        let defaults = UserDefaults.standard
+        guard cloud.firstDatabaseLaunch, !cloud.bridge.isSignedIn(), snapshot != nil, journals.isEmpty,
+              let data = defaults.data(forKey: "ios_journals"),
+              let legacy = try? JSONDecoder().decode([IOSJournal].self, from: data),
+              !legacy.isEmpty, legacy != bundledSampleJournals() else { return }
+        journals = legacy
+        selectedJournalID = defaults.string(forKey: "ios_default_journal") ?? journals.first?.id
+        if let data = defaults.data(forKey: "ios_line_options"),
+           let lines = try? JSONDecoder().decode([IOSLineOption].self, from: data), !lines.isEmpty {
+            lineOptions = lines
         }
-        selectedJournalID = UserDefaults.standard.string(forKey: defaultJournalKey) ?? journals.first?.id
-    }
-
-    func loadSample() {
-        guard let url = Bundle.main.url(forResource: "sample_journals", withExtension: "json") else {
-            loadError = "Missing sample_journals.json"
-            return
+        if let models = defaults.stringArray(forKey: "ios_bus_models"), !models.isEmpty {
+            busModels = models
         }
-        do {
-            let data = try Data(contentsOf: url)
-            journals = try JSONDecoder().decode([IOSJournal].self, from: data)
-            selectedJournalID = journals.first?.id
-            loadError = nil
-        } catch {
-            loadError = error.localizedDescription
-        }
+        persist()
     }
 
     func lineTitle(for lineNumber: String) -> String? {
         lineOptions.first(where: { $0.number.caseInsensitiveCompare(lineNumber) == .orderedSame })?.title
     }
 
-    func createJournal(named name: String) {
-        let journal = IOSJournal(name: name)
+    @discardableResult
+    func createJournal(named name: String, networkId: String = "") -> String? {
+        let journal = IOSJournal(name: name, networkId: networkId)
         journals.append(journal)
-        if selectedJournalID == nil { selectedJournalID = journal.id }
-        persist()
+        selectedJournalID = journal.id
+        return persist() ? journal.id : nil
     }
 
     func renameJournal(id: String, name: String) {
@@ -208,6 +345,7 @@ final class JournalStore: ObservableObject {
     }
 
     func deleteJournal(id: String) {
+        preferences.defaults = preferences.defaults.filter { $0.value != id }
         journals.removeAll { $0.id == id }
         if selectedJournalID == id { selectedJournalID = journals.first?.id }
         persist()
@@ -218,9 +356,15 @@ final class JournalStore: ObservableObject {
         guard sourceID != targetID,
               let source = journals.first(where: { $0.id == sourceID }),
               let targetIndex = journals.firstIndex(where: { $0.id == targetID }) else { return }
+        if source.networkId != journals[targetIndex].networkId {
+            journals[targetIndex].networkId = ""
+        }
+        for city in transitCities where preferences.defaults[city] == sourceID {
+            preferences.defaults[city] = journals[targetIndex].accepts(city) ? targetID : nil
+        }
         let existingIDs = Set(journals[targetIndex].entries.map(\.id))
         journals[targetIndex].entries.append(contentsOf: source.entries.filter { !existingIDs.contains($0.id) })
-        journals[targetIndex].entries.sort { $0.dateOfSighting > $1.dateOfSighting }
+        journals[targetIndex].entries.sort { $0.sightingSortKey > $1.sightingSortKey }
         journals.removeAll { $0.id == sourceID }
         if selectedJournalID == sourceID || selectedJournalID == nil { selectedJournalID = targetID }
         persist()
@@ -228,29 +372,42 @@ final class JournalStore: ObservableObject {
 
     func setDefaultJournal(id: String) {
         selectedJournalID = id
-        UserDefaults.standard.set(id, forKey: defaultJournalKey)
         persistCloudSettings()
     }
 
-    func addEntry(to journalID: String?, entry: IOSJournalEntry) {
+    func addEntry(to journalID: String?, entry: IOSJournalEntry) -> Bool {
         guard let id = journalID ?? selectedJournal?.id,
-              let index = journals.firstIndex(where: { $0.id == id }) else { return }
-        journals[index].entries.append(entry)
-        journals[index].entries.sort { $0.dateOfSighting > $1.dateOfSighting }
-        persist()
+              preferences.enabled.contains(entry.networkId),
+              let index = journals.firstIndex(where: { $0.id == id && $0.accepts(entry.networkId) }) else {
+            loadError = "This collection is no longer available. Ride was not saved."
+            return false
+        }
+        // Entries without a clock share a date. Keep a new one before older
+        // entries with the same date without inventing a boarding time.
+        journals[index].entries.insert(entry, at: 0)
+        journals[index].entries.sort { $0.sightingSortKey > $1.sightingSortKey }
+        return persist()
     }
 
-    func updateEntry(journalID: String, entry: IOSJournalEntry) {
+    func updateEntry(journalID: String, original: IOSJournalEntry, entry: IOSJournalEntry) -> Bool {
         guard let journalIndex = journals.firstIndex(where: { $0.id == journalID }),
-              let entryIndex = journals[journalIndex].entries.firstIndex(where: { $0.id == entry.id }) else { return }
+              preferences.enabled.contains(entry.networkId), journals[journalIndex].accepts(entry.networkId),
+              let entryIndex = journals[journalIndex].entries.firstIndex(of: original) else {
+            loadError = "This ride changed. Reopen it to review the latest version."
+            return false
+        }
         journals[journalIndex].entries[entryIndex] = entry
-        journals[journalIndex].entries.sort { $0.dateOfSighting > $1.dateOfSighting }
-        persist()
+        journals[journalIndex].entries.sort { $0.sightingSortKey > $1.sightingSortKey }
+        return persist()
     }
 
-    func deleteEntry(journalID: String, entryID: String) {
-        guard let journalIndex = journals.firstIndex(where: { $0.id == journalID }) else { return }
-        journals[journalIndex].entries.removeAll { $0.id == entryID }
+    func deleteEntry(journalID: String, original: IOSJournalEntry) {
+        guard let journalIndex = journals.firstIndex(where: { $0.id == journalID }),
+              let entryIndex = journals[journalIndex].entries.firstIndex(of: original) else {
+            loadError = "This ride changed. Reopen it to review the latest version."
+            return
+        }
+        journals[journalIndex].entries.remove(at: entryIndex)
         persist()
     }
 
@@ -266,7 +423,11 @@ final class JournalStore: ObservableObject {
 
         journals.append(contentsOf: imported)
         selectedJournalID = imported.last?.id ?? selectedJournalID
-        persist()
+        guard persist() else {
+            let message = loadError ?? "Could not save imported collections."
+            loadError = nil
+            throw NSError(domain: "BusLogger", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
+        }
 
         return IOSImportResult(
             importedCount: imported.count,
@@ -291,33 +452,54 @@ final class JournalStore: ObservableObject {
         return ExportedJournalFile(url: url)
     }
 
-    private func persist() {
-        if let data = try? JSONEncoder().encode(journals) {
-            UserDefaults.standard.set(data, forKey: storageKey)
+    @discardableResult
+    private func persist() -> Bool {
+        guard let snapshot else {
+            loadError = "Could not load your collections. Changes were not saved."
+            reloadFromCloudDatabase()
+            return false
         }
-        UserDefaults.standard.set(selectedJournalID, forKey: defaultJournalKey)
-        persistToCloudDatabase(queueChanges: true)
+        do {
+            let data = try JSONEncoder().encode(journals)
+            try cloud.bridge.saveJournalsJson(original: snapshot, value: String(decoding: data, as: UTF8.self))
+            cloud.scheduleSync()
+        } catch {
+            reloadFromCloudDatabase()
+            loadError = "Changes were not saved. " + error.localizedDescription
+            return false
+        }
         persistCloudSettings()
+        reloadFromCloudDatabase()
+        return true
     }
 
     func reloadFromCloudDatabase() {
-        if let synced = decodeCloudJournals() {
-            journals = synced
-            selectedJournalID = UserDefaults.standard.string(forKey: defaultJournalKey) ?? journals.first?.id
+        let current = cloud.bridge.journalSnapshot()
+        let data = Data(current.toJson().utf8)
+        guard let decoded = try? JSONDecoder().decode([IOSJournal].self, from: data) else {
+            snapshot = nil
+            journals = []
+            selectedJournalID = nil
+            lineOptions = defaultLineOptions
+            busModels = defaultBusModels
+            loadError = "Could not load your collections."
+            return
         }
-        loadSavedPresets()
-    }
-
-    private func decodeCloudJournals() -> [IOSJournal]? {
-        let value = cloud.bridge.loadJournalsJson()
-        guard let data = value.data(using: String.Encoding.utf8) else { return nil }
-        return try? JSONDecoder().decode([IOSJournal].self, from: data)
-    }
-
-    private func persistToCloudDatabase(queueChanges: Bool) {
-        guard let data = try? JSONEncoder().encode(journals),
-              let value = String(data: data, encoding: String.Encoding.utf8) else { return }
-        try? cloud.bridge.saveJournalsJson(value: value, queueChanges: queueChanges)
+        let changedAccount = snapshot?.namespace != current.namespace
+        snapshot = current
+        journals = decoded
+        let settings = try? JSONDecoder().decode(SyncedPresets.self, from: Data(cloud.bridge.loadSettingsJson().utf8))
+        preferences = IOSNetworkPreferences(settings?.networkPreferences ?? "")
+        if changedAccount || !preferences.enabled.contains(presetCity) { presetCity = preferences.defaultNetwork }
+        if changedAccount || (!preferences.enabled.contains(cityScope) && !cityScope.isEmpty) || !preferences.enabled.contains("belgrade") {
+            cityScope = ""
+            modeScope = ""
+        }
+        selectedJournalID = journals.first { $0.id == settings?.defaultJournalId }?.id ?? journals.first?.id
+        let lines = settings?.lineOptions ?? []
+        let models = settings?.busModels ?? []
+        lineOptions = lines.isEmpty ? defaultLineOptions : lines
+        busModels = models.isEmpty ? defaultBusModels : models
     }
 
     private func bundledSampleJournals() -> [IOSJournal] {
@@ -326,17 +508,30 @@ final class JournalStore: ObservableObject {
         return (try? JSONDecoder().decode([IOSJournal].self, from: data)) ?? []
     }
 
-    private func persistCloudSettings() {
+    @discardableResult
+    func persistCloudSettings() -> Bool {
         let lines = lineOptions.map { ["number": $0.number, "title": $0.title] }
         let object: [String: Any] = [
             "defaultJournalId": selectedJournalID ?? "",
             "lineOptions": lines,
-            "busModels": busModels
+            "busModels": busModels,
+            "networkPreferences": preferences.encoded
         ]
         guard JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object),
-              let value = String(data: data, encoding: String.Encoding.utf8) else { return }
-        try? cloud.bridge.saveSettingsJson(value: value, queueChanges: cloud.signedIn)
+              let value = String(data: data, encoding: String.Encoding.utf8),
+              let snapshot else {
+            loadError = "Could not save settings."
+            return false
+        }
+        do {
+            try cloud.bridge.saveSettingsJson(original: snapshot, value: value)
+            cloud.scheduleSync()
+            return true
+        } catch {
+            loadError = "Could not save settings. " + error.localizedDescription
+            return false
+        }
     }
 
     private func loadReferenceData() {
@@ -411,80 +606,89 @@ final class JournalStore: ObservableObject {
 
         defaultLineOptions = lineOptions
         defaultBusModels = busModels
-        loadSavedPresets()
     }
 
     // MARK: - Custom lines and models
 
     /// Lines the user added on top of the bundled list (same rule as Android: full list minus defaults).
     var customLineOptions: [IOSLineOption] {
-        lineOptions.filter { !defaultLineOptions.contains($0) }
+        presetCity == "belgrade" ? preferences.lines : lineOptions.filter { !defaultLineOptions.contains($0) }
     }
 
-    var customBusModels: [String] {
-        busModels.filter { !defaultBusModels.contains($0) }
+    func personalModels(city: String) -> [String] {
+        city == "belgrade" ? preferences.models : busModels.filter { !defaultBusModels.contains($0) }
     }
+
+    var customBusModels: [String] { personalModels(city: presetCity) }
 
     /// Adds a line preset. Returns an error message instead of adding when the input is invalid.
     func addLineOption(number: String, title: String) -> String? {
         let number = number.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !number.isEmpty, !title.isEmpty else { return "Both number and name are required." }
-        let exists = lineOptions.contains {
+        let line = IOSLineOption(number: number, title: title)
+        if let error = line.lengthError { return error }
+        let options = presetCity == "belgrade" ? preferences.lines : lineOptions
+        let exists = options.contains {
             $0.number.caseInsensitiveCompare(number) == .orderedSame && $0.title.caseInsensitiveCompare(title) == .orderedSame
         }
         guard !exists else { return "This line already exists." }
-        lineOptions.append(IOSLineOption(number: number, title: title))
-        persistPresets()
+        if presetCity == "belgrade" { preferences.lines.append(line) } else { lineOptions.append(line) }
+        persistCloudSettings()
         return nil
     }
 
     func removeLineOption(_ option: IOSLineOption) {
-        lineOptions.removeAll { $0 == option }
-        persistPresets()
+        if presetCity == "belgrade" { preferences.lines.removeAll { $0 == option } } else { lineOptions.removeAll { $0 == option } }
+        persistCloudSettings()
     }
 
     /// Adds a bus model. Returns an error message instead of adding when the input is invalid.
-    func addBusModel(_ name: String) -> String? {
+    func addBusModel(_ name: String, city: String? = nil) -> String? {
+        let city = city ?? presetCity
+        guard preferences.enabled.contains(city) else { return "Enable this city first." }
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return "Model name is required." }
-        guard !busModels.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else {
+        guard name.utf16.count <= 200 else { return "Use a shorter model name." }
+        let personal = city == "belgrade" ? preferences.models : busModels
+        let choices = personal + (fleets[city]?.models.map { $0.name } ?? [])
+        guard !choices.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else {
             return "This model already exists."
         }
-        busModels.append(name)
-        persistPresets()
+        if city == "belgrade" { preferences.models.append(name) } else { busModels.append(name) }
+        persistCloudSettings()
         return nil
     }
 
-    func removeBusModel(_ name: String) {
-        busModels.removeAll { $0 == name }
-        persistPresets()
+    struct RemovedModel: Identifiable {
+        let id = UUID()
+        let namespace: String
+        let city: String
+        let name: String
+        let index: Int
     }
 
-    /// Prefers the synced settings (shared with Android through cloud sync), then this device's copy.
-    private func loadSavedPresets() {
-        if let data = cloud.bridge.loadSettingsJson().data(using: String.Encoding.utf8),
-           let synced = try? JSONDecoder().decode(SyncedPresets.self, from: data) {
-            if let lines = synced.lineOptions, !lines.isEmpty { lineOptions = lines }
-            if let models = synced.busModels, !models.isEmpty { busModels = models }
-            if synced.lineOptions?.isEmpty == false || synced.busModels?.isEmpty == false { return }
+    func removeBusModel(_ name: String) -> RemovedModel? {
+        let city = presetCity
+        let source = city == "belgrade" ? preferences.models : busModels
+        guard let namespace, customBusModels.contains(name), let index = source.firstIndex(of: name) else { return nil }
+        if city == "belgrade" { preferences.models.removeAll { $0 == name } } else { busModels.removeAll { $0 == name } }
+        guard persistCloudSettings() else {
+            reloadFromCloudDatabase()
+            return nil
         }
-        let defaults = UserDefaults.standard
-        if let data = defaults.data(forKey: lineOptionsKey),
-           let lines = try? JSONDecoder().decode([IOSLineOption].self, from: data), !lines.isEmpty {
-            lineOptions = lines
-        }
-        if let models = defaults.stringArray(forKey: busModelsKey), !models.isEmpty {
-            busModels = models
-        }
+        return RemovedModel(namespace: namespace, city: city, name: name, index: index)
     }
 
-    private func persistPresets() {
-        if let data = try? JSONEncoder().encode(lineOptions) {
-            UserDefaults.standard.set(data, forKey: lineOptionsKey)
-        }
-        UserDefaults.standard.set(busModels, forKey: busModelsKey)
-        persistCloudSettings()
+    func restoreBusModel(_ removed: RemovedModel) {
+        guard namespace == removed.namespace else { return }
+        // Sync may already have restored the name, added a different preset, or
+        // updated the public directory. Merge into the current personal list.
+        var values = removed.city == "belgrade" ? preferences.models : busModels
+        guard !values.contains(where: { $0.caseInsensitiveCompare(removed.name) == .orderedSame }) else { return }
+        values.insert(removed.name, at: min(removed.index, values.count))
+        if removed.city == "belgrade" { preferences.models = values } else { busModels = values }
+        if !persistCloudSettings() { reloadFromCloudDatabase() }
     }
 
     private func currentStreak<S: Sequence>(entries: S) -> Int where S.Element == IOSJournalEntry {
@@ -508,7 +712,7 @@ final class JournalStore: ObservableObject {
 
     private func journalEntries(for journalID: String?) -> [IOSJournalEntry] {
         if let journalID {
-            return journals.first(where: { $0.id == journalID })?.entries ?? []
+            return visibleJournals.first(where: { $0.id == journalID })?.entries ?? []
         }
         return allEntries
     }
@@ -593,6 +797,8 @@ final class JournalStore: ObservableObject {
 
 /// Line and model lists inside the synced settings JSON (see `JournalSyncBridge.loadSettingsJson`).
 private struct SyncedPresets: Decodable {
+    let defaultJournalId: String?
+    let networkPreferences: String?
     let lineOptions: [IOSLineOption]?
     let busModels: [String]?
 }

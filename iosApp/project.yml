@@ -11,6 +11,10 @@ targets:
     deploymentTarget: "16.0"
     sources:
       - path: Sources
+      # Keep the bundled map's relative script and stylesheet URLs intact.
+      - path: ../web/public/network
+        type: folder
+        buildPhase: resources
       # XcodeGen has no target-level `resources:` key; resources must be a source with the resources build phase.
       # Logos/ duplicates the top-level images, and copying both would produce clashing bundle files.
       - path: Resources
@@ -25,7 +29,7 @@ targets:
         POCKETBASE_URL: "${POCKETBASE_URL}"
         INFOPLIST_FILE: Resources/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_VERSION: 5.10
+        SWIFT_VERSION: "5.0"
         DEVELOPMENT_TEAM: ""
         CODE_SIGN_STYLE: Automatic
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
