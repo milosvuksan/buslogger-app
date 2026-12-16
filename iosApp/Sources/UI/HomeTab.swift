@@ -1,4 +1,5 @@
 import SwiftUI
+import shared
 
 private let activityDays = 30
 
@@ -17,6 +18,7 @@ struct HomeTab: View {
 
     var body: some View {
         let stats = store.homeStats
+        let activity = store.overviewActivity
         let entries = store.allEntries
         let newBuses = store.newBusCount(days: activityDays)
         ScrollView {
@@ -44,7 +46,16 @@ struct HomeTab: View {
                     commutePicker(entries)
                     recentSection(entries: entries)
                     SectionLabel(title: "Last 7 days", action: "Stats") { selection = .insights }
-                    WeekOverview(entries: entries)
+                    WeekOverview(activity: activity)
+                    if !activity.topLines.isEmpty {
+                        SectionLabel(title: "Top lines · All time")
+                        Panel(rows: true) {
+                            ForEach(Array(activity.topLines.enumerated()), id: \.offset) { index, line in
+                                PickRow(pick: Pick(label: "Line", value: line.label, count: Int(line.value)),
+                                        total: entries.count, showDivider: index < activity.topLines.count - 1)
+                            }
+                        }
+                    }
                     SectionLabel(title: "All entries")
                     heroPanel(stats: stats)
                     AdaptiveRow {
@@ -250,9 +261,6 @@ struct HomeTab: View {
                 .max { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }
         }
         var picks: [Pick] = []
-        if let line = top(entries.map(\.lineKey)) {
-            picks.append(Pick(label: "Favourite line", value: line.key, count: line.value))
-        }
         if let model = top(entries.map(\.effectiveModel).filter { $0 != "Unknown" }) {
             picks.append(Pick(label: "Favourite model", value: model.key, count: model.value))
         }

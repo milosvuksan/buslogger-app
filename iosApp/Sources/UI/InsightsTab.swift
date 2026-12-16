@@ -199,7 +199,7 @@ private struct PrivateTravelStats: View {
             Panel {
                 Text("\(data.rides) rides · \(data.sightings) sightings · \(data.unknown) unknown")
                 if data.unknown > 0 {
-                    Text("Only rides count below. To classify older entries, filter Unknown in Logbook and open the collection menu.")
+                    Text("Only rides count below. In Logbook, filter the entries you want to update and choose Classify entries.")
                         .font(.caption).foregroundStyle(AppTheme.textMuted).padding(.top, 8)
                 }
             }

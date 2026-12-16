@@ -224,12 +224,13 @@ struct LogbookTab: View {
                             Text("All").tag("")
                             Text("Rides").tag("ride")
                             Text("Sightings").tag("sighting")
-                            Text("Unknown").tag("unknown")
+                            Text("Unclassified").tag("unknown")
                         }.adaptiveSegments()
                     }
                     searchRow
                     if showFilters { filterPanel }
                     summaryRow(entries: matches.count, buses: Set(matches.map(\.vehicleKey).filter { !$0.isEmpty }).count)
+                    classifyMenu(matches)
                     journalEntries(groups)
                 }
             }
@@ -302,7 +303,7 @@ struct LogbookTab: View {
         .alert(item: $batch) { value in
             Alert(
                 title: Text("Mark as " + value.kind + "s?"),
-                message: Text("This changes \(value.entryIDs.count) unknown entries matching your current filters in “\(value.journal.name)”. Other entries stay unchanged."),
+                message: Text("This changes \(value.entryIDs.count) unclassified entries matching your current filters in “\(value.journal.name)”. Other entries stay unchanged."),
                 primaryButton: .default(Text("Confirm")) {
                     store.classifyUnknown(in: value.journal, ids: value.entryIDs, as: value.kind)
                     kindFilter = value.kind
@@ -333,19 +334,32 @@ struct LogbookTab: View {
         return store.journals.filter { $0.id != source.id && offered.contains($0.id) }
     }
 
+    @ViewBuilder private func classifyMenu(_ matches: [IOSJournalEntry]) -> some View {
+        let ids = Set(matches.filter { $0.entryKind == "unknown" }.map(\.id))
+        if !ids.isEmpty, let journal = store.selectedJournal {
+            Menu {
+                ForEach(["ride", "sighting"], id: \.self) { kind in
+                    Button("Mark as \(kind)s (\(ids.count))") {
+                        batch = ClassificationBatch(journal: journal, entryIDs: ids, kind: kind)
+                    }
+                }
+            } label: {
+                AdaptiveRow {
+                    Text("\(ids.count) unclassified").foregroundStyle(AppTheme.textMuted)
+                    Spacer(minLength: 0)
+                    Label("Classify entries", systemImage: "chevron.down")
+                }
+                .font(.subheadline)
+                .frame(minHeight: 44)
+            }
+        }
+    }
+
     private func actionsMenu(_ filteredEntries: [IOSJournalEntry]) -> some View {
         Menu {
             Button { showCreateJournal = true } label: { Label("New collection", systemImage: "plus.rectangle.on.rectangle") }
             Button { showImporter = true } label: { Label("Import JSON", systemImage: "square.and.arrow.down") }
             if let journal = store.selectedJournal {
-                let unknown = Set(filteredEntries.filter { $0.entryKind == "unknown" }.map(\.id))
-                if !unknown.isEmpty {
-                    ForEach(["ride", "sighting"], id: \.self) { kind in
-                        Button("Mark \(unknown.count) unknown as \(kind)s") {
-                            batch = ClassificationBatch(journal: journal, entryIDs: unknown, kind: kind)
-                        }
-                    }
-                }
                 if store.preferences.enabled.contains("belgrade") && filteredEntries.contains(where: { $0.networkId == "novi_sad" }) {
                     Button("Reassign entries to Belgrade…") {
                         reassignment = CityReassignment(journal: journal, entries: filteredEntries.filter { $0.networkId == "novi_sad" })

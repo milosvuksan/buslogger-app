@@ -162,21 +162,31 @@ struct ActiveRide: View {
 }
 
 struct WeekOverview: View {
-    let entries: [IOSJournalEntry]
+    let activity: LogbookActivity
 
     var body: some View {
-        let clock = Calendar.current
-        let today = clock.startOfDay(for: .now)
-        let days = (0..<7).reversed().compactMap { clock.date(byAdding: .day, value: -$0, to: today) }
-        let counts = Dictionary(grouping: entries.filter { $0.entryKind == "ride" }, by: { String($0.dateOfSighting.prefix(10)) })
-        let points = days.map { date in
-            IOSInsightPoint(label: date.formatted(.dateTime.weekday(.abbreviated)),
-                            value: counts[ISO8601DateFormatter.entryDateFormatter.string(from: date)]?.count ?? 0)
+        let points = activity.days.map { point in
+            let date = ISO8601DateFormatter.entryDateFormatter.date(from: point.label)
+            return IOSInsightPoint(label: date?.formatted(.dateTime.weekday(.abbreviated)) ?? point.label,
+                                   value: Int(point.value))
         }
         return Panel {
-            Text("\(points.map(\.value).reduce(0, +)) rides").font(.title2.bold()).padding(.bottom, 14)
+            AdaptiveRow {
+                metric("Entries", String(activity.total))
+                metric("Time on board", activity.duration)
+            }
+            .padding(.bottom, 14)
             ColumnChart(points: points)
         }
+    }
+
+    private func metric(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.title2.bold()).monospacedDigit()
+            Text(label).font(.caption).foregroundStyle(AppTheme.textMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 

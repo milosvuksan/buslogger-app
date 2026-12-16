@@ -134,6 +134,10 @@ final class JournalStore: ObservableObject {
         TravelInsights.shared.suggestions(journals: snapshot?.journals ?? [])
     }
 
+    var overviewActivity: LogbookActivity {
+        TravelInsights.shared.overviewScoped(journals: snapshot?.journals ?? [], networkId: scopedCity, mode: modeScope)
+    }
+
     func travelSummary(for journalId: String?) -> TravelSummary {
         TravelInsights.shared.summarizeScoped(journals: snapshot?.journals ?? [], journalId: journalId, networkId: scopedCity, mode: modeScope)
     }
@@ -204,7 +208,7 @@ final class JournalStore: ObservableObject {
         insightsSummary(for: nil)
     }
 
-    /// Ride counts for each of the `days` days ending today, oldest first. Labels are `yyyy-MM-dd`.
+    /// Entry counts for each of the `days` days ending today, oldest first. Labels are `yyyy-MM-dd`.
     func dailyActivity(days: Int, today: Date = .now) -> [IOSInsightPoint] {
         guard days > 0 else { return [] }
         let calendar = Calendar(identifier: .iso8601)
