@@ -13,6 +13,6 @@ After refreshing these files, run the app and shared unit tests. Check Routes an
 
 ## Sources
 
-- **Novi Sad** uses the [reviewed route and station catalog](https://github.com/milosvuksan/buslogger/tree/main/transit) derived from JGSP and NSmart data. Stop codes are provider identifiers.
+- **Novi Sad** uses the [reviewed route and station catalog](https://github.com/milosvuksan/buslogger-web/tree/main/transit) derived from JGSP and NSmart data. Stop codes are provider identifiers.
 - **Belgrade** uses Grad Beograd, Sekretarijat za javni prevoz [urban](https://data.gov.rs/sr/datasets/gradski-javni-prevoz-u-beogradu-gtfs/) and [suburban](https://data.gov.rs/sr/datasets/prigradski-javni-prevoz-u-u-beogradu-gtfs/) GTFS feeds dated 5 November 2026 under the [Serbian Open Data License](https://data.gov.rs/sr/terms/). See [coverage and limitations](../docs/BELGRADE.md).
-- **Supplemental coordinates** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The [derived station points](belgrade-points.csv) are distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Labels were transliterated and points rounded and matched to stops. See the [source inventory](https://github.com/milosvuksan/buslogger/tree/main/transit/belgrade) for details.
+- **Supplemental coordinates** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The [derived station points](belgrade-points.csv) are distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Labels were transliterated and points rounded and matched to stops. See the [source inventory](https://github.com/milosvuksan/buslogger-web/tree/main/transit/belgrade) for details.

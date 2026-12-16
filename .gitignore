@@ -50,7 +50,7 @@ xcuserdata/
 /stationstuff/
 /webdeployed/
 
-# The website, server and catalog publishing tools live in buslogger.
+# The website, server and catalog publishing tools live in buslogger-web.
 /web/
 /pocketbase/
 /prototype/

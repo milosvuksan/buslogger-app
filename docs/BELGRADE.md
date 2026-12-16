@@ -10,7 +10,7 @@ Choose Novi Sad, Belgrade or both. Existing collections stay mixed and older ent
 
 ## Catalog dated 13 December 2026
 
-The [source inventory and attribution](../mobileAssets/README.md#sources) and [generation report](https://github.com/milosvuksan/buslogger/blob/main/transit/belgrade/report.json) cover the two official surface feeds, supplements, hashes and exceptions. The 533 surface route records plus Vrabac and four BG Voz corridors yield 538 choices, 5,566 stops and 912 variants. There are 901 simplified paths. The remaining 11 variants have selectable stops only. Twelve stop locations are approximate. Keep suffixes like `860S` and `860Š` distinct.
+The [source inventory and attribution](../mobileAssets/README.md#sources) and [generation report](https://github.com/milosvuksan/buslogger-web/blob/main/transit/belgrade/report.json) cover the two official surface feeds, supplements, hashes and exceptions. The 533 surface route records plus Vrabac and four BG Voz corridors yield 538 choices, 5,566 stops and 912 variants. There are 901 simplified paths. The remaining 11 variants have selectable stops only. Twelve stop locations are approximate. Keep suffixes like `860S` and `860Š` distinct.
 
 The rail station lists adapt the earlier timetable to the [four published corridors](https://srbijavoz.rs/novi-red-voznje-srbijavoza-stupa-na-snagu/). Stops vary by train. Check current operator notices for travel. The catalog records services for journaling, including those affected by works or suspensions.
 

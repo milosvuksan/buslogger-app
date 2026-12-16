@@ -4,7 +4,7 @@
 
 [Android](#android) · [iOS](#ios) · [How to log a ride](#on-the-bus) · [Project page](https://losmi.rs/projects/app/fmb)
 
-This repository contains the Android and iOS apps, their shared Kotlin code and the resources they use offline. The [website and sync server](https://github.com/milosvuksan/buslogger) are maintained separately.
+`buslogger-app` contains the Android and iOS apps, their shared Kotlin code and offline resources. The website, PocketBase backend and transit data tools live in [buslogger-web](https://github.com/milosvuksan/buslogger-web).
 
 | Platform | Interface | Minimum version |
 | --- | --- | --- |
@@ -26,8 +26,8 @@ Stats use local clock times. Weeks start Monday. A ride from 23:55 to 00:10 coun
 Clone the repository and copy the public endpoint template once. Both builds read the sync service URL from the root `.env`. Use your own HTTPS endpoint for development against a separate server. The URL is embedded in the apps. Keep credentials out of it.
 
 ```sh
-git clone https://github.com/milosvuksan/FindMyBusApp.git
-cd FindMyBusApp
+git clone https://github.com/milosvuksan/buslogger-app.git
+cd buslogger-app
 cp -n .env.example .env
 ```
 
