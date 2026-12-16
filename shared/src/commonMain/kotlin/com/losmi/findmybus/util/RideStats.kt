@@ -41,6 +41,9 @@ class RidePeriod internal constructor(
     val seconds: Long,
     val timed: Int,
     val unconfirmed: Int,
+    val median: String,
+    val busiestMonth: String,
+    val busiestWeekday: String,
     val longest: String,
     val longestDetail: String,
     val buses: List<RideRank>,
@@ -49,6 +52,10 @@ class RidePeriod internal constructor(
     val duration = if (timed > 0) durationText(seconds) else "—"
     val average = if (timed > 0) durationText((seconds + timed / 2) / timed) else "—"
     val coverage = "$timed of $rides timed"
+    val topLine = lines.firstOrNull()?.let { first ->
+        val tied = lines.takeWhile { it.rides == first.rides }
+        if (tied.size > 1) "${tied.size} lines tied" else first.label
+    } ?: "—"
     val byBusTime = byTime(buses)
     val byLineTime = byTime(lines)
     val mostRidden = leaders(buses, false)
@@ -86,10 +93,11 @@ private class Counter {
 }
 
 private class PeriodBuilder(val label: String, val start: String, val end: String) {
-    private val dates = mutableSetOf<String>()
     private val totals = Counter()
     private val buses = mutableMapOf<String, Counter>()
     private val lines = mutableMapOf<String, Counter>()
+    private val durations = mutableListOf<Int>()
+    private val byDate = mutableMapOf<String, Int>()
     private var unconfirmed = 0
     private var longest = 0
     private var longestDetail = ""
@@ -97,7 +105,8 @@ private class PeriodBuilder(val label: String, val start: String, val end: Strin
 
     fun add(entry: JournalEntry, date: String, span: Int?, needsConfirmation: Boolean) {
         if (date < start) return
-        dates += date
+        byDate[date] = (byDate[date] ?: 0) + 1
+        if (span != null) durations.add(span)
         totals.add(span)
         if (needsConfirmation) unconfirmed++
         val bus = entry.vehicleKey
@@ -116,11 +125,34 @@ private class PeriodBuilder(val label: String, val start: String, val end: Strin
         RideRank(key, value.rides, value.timed, value.seconds)
     }.sortedWith(compareByDescending<RideRank> { it.rides }.thenBy { it.label })
 
-    fun finish() = RidePeriod(label, start.ifEmpty { dates.minOrNull().orEmpty() }, end,
-        totals.rides, dates.size, totals.seconds, totals.timed, unconfirmed,
-        if (longest > 0) durationText(longest.toLong()) else "—",
-        if (longestCount > 1) "$longestCount rides tied" else longestDetail,
-        rank(buses), rank(lines))
+    private fun medianDuration(): String {
+        if (durations.isEmpty()) return "—"
+        durations.sort()
+        val low = durations[durations.lastIndex / 2]
+        val high = durations[durations.size / 2]
+        return durationText((low + high + 1L) / 2)
+    }
+
+    fun finish(): RidePeriod {
+        val months = mutableMapOf<String, Int>()
+        val weekdays = IntArray(7)
+        for ((date, count) in byDate) {
+            val month = date.take(7)
+            months[month] = (months[month] ?: 0) + count
+            weekdays[requireNotNull(parseIsoDateOrNull(date)).dayOfWeek.ordinal] += count
+        }
+        val most = months.values.maxOrNull()
+        val month = months.keys.filter { months[it] == most }.minOrNull() ?: "—"
+        val peak = weekdays.indexOf(weekdays.max())
+        val days = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+        return RidePeriod(
+            label, start.ifEmpty { byDate.keys.minOrNull().orEmpty() }, end,
+            totals.rides, byDate.size, totals.seconds, totals.timed, unconfirmed,
+            medianDuration(), month, if (byDate.isEmpty()) "—" else days[peak],
+            if (longest > 0) durationText(longest.toLong()) else "—",
+            if (longestCount > 1) "$longestCount rides tied" else longestDetail,
+            rank(buses), rank(lines))
+    }
 }
 
 /** Calendar totals follow the saved boarding date, including an overnight ride in full. */

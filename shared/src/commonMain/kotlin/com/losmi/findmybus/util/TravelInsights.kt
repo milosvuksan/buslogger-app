@@ -27,6 +27,8 @@ data class StationVisits(
     val networkId: String = "novi_sad"
 )
 
+data class StationPair(val label: String, val rides: Int)
+
 class TravelSummary internal constructor(
     val periods: List<RidePeriod>,
     val excludedDates: Int,
@@ -39,6 +41,7 @@ class TravelSummary internal constructor(
     val exited: Int,
     val withStations: Int,
     val stations: List<StationVisits>,
+    val stationPairs: List<StationPair>,
     private val hours: IntArray,
     private val cells: IntArray
 ) {
@@ -85,11 +88,16 @@ object TravelInsights {
     fun summarizeScoped(journals: List<Journal>, journalId: String?, networkId: String, mode: String): TravelSummary {
         val entries = journals.filter { journalId == null || it.id == journalId }.flatMap { it.entries }
             .filter { (networkId.isBlank() || it.networkId == networkId) && (mode.isBlank() || it.mode == mode) }
+        return summarizeEntries(entries)
+    }
+
+    fun summarizeEntries(entries: List<JournalEntry>): TravelSummary {
         val rides = entries.filter { it.entryKind == "ride" }
         val sightings = entries.count { it.entryKind == "sighting" }
         val hours = IntArray(24)
         val cells = IntArray(7 * 24)
         var missingDate = 0
+        val pairs = mutableMapOf<Triple<String, String, String>, StationPair>()
         val stations = mutableMapOf<Pair<String, String>, StationVisits>()
         fun visit(city: String, station: RideStationSelection, boarding: Boolean, exit: Boolean) {
             val key = city to station.stationId
@@ -110,6 +118,12 @@ object TravelInsights {
             }
             val start = ride.boardingStation
             val end = ride.exitStation
+            if (start != null && end != null) {
+                val key = Triple(ride.networkId, start.stationId, end.stationId)
+                val prefix = if (ride.networkId == "belgrade") "BG · " else ""
+                val pair = pairs[key] ?: StationPair("$prefix${start.label} → ${end.label}", 0)
+                pairs[key] = pair.copy(rides = pair.rides + 1)
+            }
             if (start != null) visit(ride.networkId, start, boarding = true, exit = end?.stationId == start.stationId)
             if (end != null && end.stationId != start?.stationId) visit(ride.networkId, end, boarding = false, exit = true)
         }
@@ -120,6 +134,7 @@ object TravelInsights {
             rides.count { it.boardingStation != null }, rides.count { it.exitStation != null },
             rides.count { it.boardingStation != null || it.exitStation != null },
             stations.values.sortedWith(compareByDescending<StationVisits> { it.visits }.thenBy { it.label }.thenBy { it.stationId }),
+            pairs.values.sortedWith(compareByDescending<StationPair> { it.rides }.thenBy { it.label }),
             hours, cells
         )
     }

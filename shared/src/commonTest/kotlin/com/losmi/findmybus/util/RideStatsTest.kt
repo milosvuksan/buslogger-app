@@ -1,6 +1,7 @@
 package com.losmi.findmybus.util
 
 import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.model.RideStationSelection
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -8,6 +9,35 @@ import kotlin.test.assertTrue
 class RideStatsTest {
     private fun ride(date: String, start: String = "08:00", exit: String = "08:10", bus: String = "100", line: String = "4") =
         JournalEntry(garageNumber = bus, dateOfSighting = date, timeOfSighting = start, exitTime = exit, lineNumber = line, entryKind = "ride")
+
+    @Test fun patternsUseBoardingDatesAndOnlyConfirmedDurations() {
+        val records = listOf(
+            ride("2024-12-31", "23:55", "00:10").copy(exitNextDay = true),
+            ride("2024-12-24"),
+            ride("2025-01-01", exit = "", line = "8"),
+            ride("2025-01-01", "01:00", "00:30").copy(entryKind = "sighting"),
+            ride("2025-01-02")
+        )
+        val all = buildRidePeriods(records, "2025-01-01").last()
+        assertEquals("12m 30s", all.median)
+        assertEquals("2024-12", all.busiestMonth)
+        assertEquals("Tuesday", all.busiestWeekday)
+        assertEquals("4", all.topLine)
+        assertEquals("—", buildRidePeriods(records, "2025-01-01")[1].median)
+    }
+
+    @Test fun stationPairsKeepDirectionAndCityAndExcludeSightings() {
+        val start = RideStationSelection("a", "First")
+        val end = RideStationSelection("b", "Last")
+        val trip = ride("2025-01-01").copy(boardingStation = start, exitStation = end)
+        val summary = TravelInsights.summarizeEntries(listOf(
+            trip, trip.copy(id = "repeat"), trip.copy(boardingStation = end, exitStation = start),
+            trip.copy(networkId = "belgrade"), trip.copy(entryKind = "sighting"), trip.copy(exitStation = null)
+        ))
+        assertEquals(listOf(2, 1, 1), summary.stationPairs.map { it.rides })
+        assertEquals("First → Last", summary.stationPairs.first().label)
+        assertTrue(summary.stationPairs.any { it.label == "BG · First → Last" })
+    }
 
     @Test fun periodsUseMondayAndBoardingDateAcrossYears() {
         val data = listOf(
