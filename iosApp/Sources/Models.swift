@@ -41,6 +41,7 @@ extension IOSRideStationSelection {
 }
 
 struct IOSCatalogStation: Decodable, Identifiable {
+    let coordinates: [Double]?
     let id: String
     let name: String
     let searchText: String
@@ -537,6 +538,16 @@ extension IOSJournal {
         result.id = UUID().uuidString
         for i in result.entries.indices { result.entries[i].id = UUID().uuidString }
         return result
+    }
+}
+
+extension IOSJournalEntry {
+    /// Overnight rides must be closed separately with explicit next-day confirmation.
+    func canTransfer(on day: String, at time: String) -> Bool {
+        guard entryKind == "ride", isOpen, exitTime.isEmpty, exitStation == nil,
+              dateOfSighting == day, let start = normalizedRideTime(timeOfSighting), !start.isEmpty,
+              let end = normalizedRideTime(time), !end.isEmpty else { return false }
+        return end >= start
     }
 }
 

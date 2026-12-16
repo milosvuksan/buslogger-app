@@ -18,9 +18,9 @@ enum LogDetail: String, CaseIterable, Identifiable {
     var title: String { rawValue.capitalized }
     var description: String {
         switch self {
-        case .minimum: return "Line, make or model and size where applicable."
-        case .recommended: return "Also show the garage number and recent vehicles."
-        case .detailed: return "Include the vehicle number, boarding and exit times and stations."
+        case .minimum: return "Line, make or model, and size."
+        case .recommended: return "Also show the garage number and boarding stop."
+        case .detailed: return "Also expand the times and exit stop."
         }
     }
 }
@@ -51,7 +51,7 @@ struct LogDetailSelector: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selection == level ? .isSelected : [])
             }
-            Text("Every ride starts with a boarding time and optional station suggestions. You can turn off Keep log open before saving.")
+            Text("The clock starts automatically. You can add stops and times or turn off Keep log open before saving.")
                 .font(.caption).foregroundStyle(AppTheme.textMuted)
         }
         .multilineTextAlignment(.leading)
@@ -220,8 +220,7 @@ struct CitySetup: View {
         GeometryReader { bounds in
             ScrollView {
                 VStack(spacing: 18) {
-                    Image(systemName: "map").font(.largeTitle).foregroundStyle(AppTheme.primaryLight).accessibilityHidden(true)
-                    Text("Where do you travel?").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    ScreenHeader(title: "Where do you travel?", edgeBleed: 28)
                     Text("You can change your cities in Settings. Both maps work offline.")
                     Picker("Cities", selection: $choice) {
                         Text("Novi Sad").tag("novi_sad")

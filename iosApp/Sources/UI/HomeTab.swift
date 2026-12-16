@@ -8,16 +8,29 @@ struct HomeTab: View {
     @Binding var showCreateJournal: Bool
     @Binding var showAddEntry: Bool
     @State private var edit: EntryEditTarget?
+    @State private var closing: EntryEditTarget?
+    @State private var choosingExit: EntryEditTarget?
+    @State private var pendingClose: EntryEditTarget?
+    @State private var chosenExit: IOSRideStationSelection?
+    @State private var repeatRide: IOSJournalEntry?
+    @State private var showCommutes = false
 
     var body: some View {
         let stats = store.homeStats
         let entries = store.allEntries
         let newBuses = store.newBusCount(days: activityDays)
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                ScreenHeader(title: "Overview")
-                    .padding(.bottom, 6)
-                NetworkScope()
+            VStack(alignment: .leading, spacing: 14) {
+                ScreenHeader(title: "Overview") { OverviewScope() }
+                ForEach(store.openRides) { target in
+                    ActiveRide(entry: target.entry, edit: { edit = target }, close: {
+                        chosenExit = nil
+                        closing = target
+                    }, chooseExit: {
+                        chosenExit = nil
+                        choosingExit = target
+                    })
+                }
 
                 if entries.isEmpty {
                     EmptyState(
@@ -28,6 +41,11 @@ struct HomeTab: View {
                         action: logAction
                     )
                 } else {
+                    commutePicker(entries)
+                    recentSection(entries: entries)
+                    SectionLabel(title: "Last 7 days", action: "Stats") { selection = .insights }
+                    WeekOverview(entries: entries)
+                    SectionLabel(title: "All entries")
                     heroPanel(stats: stats)
                     AdaptiveRow {
                         MetricTile(label: "Vehicles", value: "\(stats.uniqueBuses)")
@@ -35,19 +53,11 @@ struct HomeTab: View {
                         MetricTile(
                             label: "New · \(activityDays)d",
                             value: "\(newBuses)",
-                            valueColor: newBuses > 0 ? AppTheme.accent : .white
+                            valueColor: newBuses > 0 ? AppTheme.accent : AppTheme.text
                         )
                     }
 
-                    Button(action: logAction) {
-                        Label("Log an entry", systemImage: "plus")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .padding(.top, 4)
-
                     picksSection(entries: entries)
-                    recentSection(entries: entries)
                     collectionsSection(total: entries.count)
                 }
             }
@@ -55,10 +65,69 @@ struct HomeTab: View {
             .padding(.vertical, 20)
         }
         .background(AppBackground())
+        .sheet(item: $choosingExit, onDismiss: {
+            closing = pendingClose
+            pendingClose = nil
+        }) { target in
+            let entry = target.entry
+            IOSStationPicker(request: StationMapRequest(
+                networkId: entry.networkId, transportMode: entry.mode, lineNumber: entry.lineNumber,
+                endpoint: .exit, value: nil, preferredVariantId: entry.boardingStation?.routeVariantId,
+                boardingStation: entry.boardingStation
+            ), initialMode: .map) { station in
+                chosenExit = station
+                pendingClose = target
+                choosingExit = nil
+            }
+        }
+        .sheet(item: $closing) { target in
+            EntryEditorSheet(mode: .edit(journalID: target.journalID, entry: target.entry),
+                             closing: true, prefillExit: chosenExit)
+                .environmentObject(store)
+        }
+        .sheet(item: $repeatRide) { entry in
+            EntryEditorSheet(mode: .create(journalID: store.journalContaining(entryID: entry.id)?.id ?? store.destination(entry.networkId)?.id),
+                             prefillLineNumber: entry.lineNumber, prefillLineTitle: entry.lineTitle,
+                             prefillStation: entry.boardingStation, prefillCity: entry.networkId,
+                             prefillMode: entry.mode, prefillRoute: entry.routeId)
+                .environmentObject(store)
+        }
         .sheet(item: $edit) { target in
             EntryEditorSheet(mode: .edit(journalID: target.journalID, entry: target.entry))
                 .environmentObject(store)
                 .presentationDetents([.large])
+        }
+    }
+
+    @ViewBuilder private func commutePicker(_ entries: [IOSJournalEntry]) -> some View {
+        let options = Commute.group(entries)
+        if !options.isEmpty {
+            Button { showCommutes = true } label: {
+                HStack {
+                    Label("Repeat commute", systemImage: "arrow.counterclockwise")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 4)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            ForEach(options.prefix(3)) { option in LineBadge(entry: option.entry) }
+                        }.fixedSize()
+                        EmptyView()
+                    }
+                    Image(systemName: "chevron.right").font(.caption)
+                }
+                .foregroundStyle(AppTheme.eyebrow)
+                .padding(.horizontal, 14).frame(minHeight: 56)
+                .background(AppTheme.surfaceAlt, in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .confirmationDialog("Repeat commute", isPresented: $showCommutes, titleVisibility: .visible) {
+                ForEach(options) { option in
+                    Button(option.label) { repeatRide = option.entry }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Start now with the same line and boarding stop. The vehicle and exit stay blank.")
+            }
         }
     }
 
@@ -79,7 +148,7 @@ struct HomeTab: View {
                     Eyebrow(text: "Total entries")
                     Text("\(stats.totalLogs)")
                         .font(.mono(44, .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppTheme.text)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 6) {
@@ -119,23 +188,30 @@ struct HomeTab: View {
     }
 
     private func recentSection(entries: [IOSJournalEntry]) -> some View {
-        let recent = Array(entries.sorted { $0.sightingSortKey > $1.sightingSortKey }.prefix(6))
+        let recent = Array(entries.filter { !$0.isOpen }.sorted { $0.sightingSortKey > $1.sightingSortKey }.prefix(6))
         return Group {
-            SectionLabel(title: "Recent entries", action: "All") { selection = .logbook }
-            Panel(rows: true) {
-                ForEach(Array(recent.enumerated()), id: \.element.id) { index, entry in
-                    Button {
-                        if let journal = store.journalContaining(entryID: entry.id) {
-                            edit = EntryEditTarget(journalID: journal.id, entry: entry)
-                        }
-                    } label: {
-                        RideRow(entry: entry, showDivider: index < recent.count - 1)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Edit entry")
+            if !recent.isEmpty {
+                Panel(rows: true) {
+                    SectionLabel(title: "Recent entries", action: "View all") { selection = .logbook }
+                    Hairline()
+                    recentRows(recent)
                 }
             }
+        }
+    }
+
+    private func recentRows(_ recent: [IOSJournalEntry]) -> some View {
+        ForEach(Array(recent.enumerated()), id: \.element.id) { index, entry in
+            Button {
+                if let journal = store.journalContaining(entryID: entry.id) {
+                    edit = EntryEditTarget(journalID: journal.id, entry: entry)
+                }
+            } label: {
+                RideRow(entry: entry, showDivider: index < recent.count - 1)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Edit entry")
         }
     }
 
@@ -207,13 +283,13 @@ private struct PickRow: View {
                         .foregroundStyle(AppTheme.textMuted)
                     Text(pick.value)
                         .font(.mono(16))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppTheme.text)
                     }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("\(pick.count)×")
                         .font(.mono(14))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppTheme.text)
                     Text("\(pick.count * 100 / max(total, 1))%")
                         .font(.mono(11, .regular))
                         .foregroundStyle(AppTheme.textMuted)
@@ -225,49 +301,30 @@ private struct PickRow: View {
     }
 }
 
-/// Keep the time and vehicle independently readable on narrow screens.
 struct RideRow: View {
     let entry: IOSJournalEntry
     let showDivider: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            AdaptiveRow(spacing: 6) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.displayNumber).font(.mono(16, .bold)).foregroundStyle(.white)
-                    if !entry.lineNumber.isEmpty {
-                        Tag(text: entry.lineNumber).accessibilityLabel("Line " + entry.lineNumber)
-                    }
-                    Text(entry.effectiveModel == "Unknown" ? entry.lineTitle : entry.effectiveModel)
-                        .font(.caption).foregroundStyle(AppTheme.textMuted)
+            AdaptiveRow(spacing: 10) {
+                LineBadge(entry: entry)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(entry.routeHeading).font(.subheadline.weight(.semibold)).foregroundStyle(AppTheme.text)
+                    Text(entry.contextCaption).font(.caption).foregroundStyle(AppTheme.textMuted)
                 }
-                .multilineTextAlignment(.leading)
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 2) {
-                    if entry.networkId == "belgrade" { Text("BG · " + modeName(entry.mode)).font(.caption2) }
-                    Label(entry.kindLabel, systemImage: "pencil")
-                        .font(.caption2).foregroundStyle(AppTheme.primaryLight)
-                    Text(entry.dateOfSighting)
-                        .font(.mono(12))
-                        .foregroundStyle(AppTheme.textSoft)
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 3) {
                     if !entry.timeOfSighting.isEmpty {
-                        Text((entry.entryKind == "ride" ? "Boarded " : "Seen ") + entry.timeOfSighting)
-                            .font(.mono(11))
-                            .foregroundStyle(AppTheme.textMuted)
+                        Text(entry.clockRange).font(.caption.weight(.semibold)).monospacedDigit()
                     }
-                    if !entry.exitTime.isEmpty {
-                        Text(entry.exitLabel)
-                            .font(.mono(11))
-                            .foregroundStyle(AppTheme.textMuted)
-                    }
+                    Text(entry.durationOrKind).font(.caption).foregroundStyle(AppTheme.textMuted)
                 }
-            }
-            .padding(.vertical, 11)
-            if let summary = entry.stationSummary {
-                Text(summary).font(.caption).foregroundStyle(AppTheme.textMuted).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 8)
-            }
+            }.padding(.vertical, 14)
             if showDivider { Hairline() }
         }
+        .multilineTextAlignment(.leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -290,7 +347,7 @@ private struct CollectionRow: View {
                 Spacer()
                 Text("\(journal.entries.count)")
                     .font(.mono(13))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.text)
                 Text("\(journal.entries.count * 100 / max(total, 1))%")
                     .font(.mono(11, .regular))
                     .foregroundStyle(AppTheme.textMuted)

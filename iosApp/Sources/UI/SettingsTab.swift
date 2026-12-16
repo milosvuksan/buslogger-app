@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct SettingsTab: View {
     @EnvironmentObject private var store: JournalStore
     @EnvironmentObject private var cloud: IOSCloudSyncService
+    @AppStorage("appearance.dark") private var dark = true
     @State private var showCreateJournal = false
     @State private var showImporter = false
     @State private var importMessage: String?
@@ -22,6 +23,10 @@ struct SettingsTab: View {
             VStack(alignment: .leading, spacing: 10) {
                 ScreenHeader(title: "Settings")
                     .padding(.bottom, 6)
+
+                Panel {
+                    Toggle("Dark mode", isOn: $dark).tint(AppTheme.primary)
+                }
 
                 Panel {
                     LogDetailSelector(selection: Binding(get: { store.preferences.detailLevel }, set: {
@@ -288,7 +293,7 @@ private struct ProjectMark: View {
                     .foregroundStyle(AppTheme.textMuted)
                 (Text("Lošmi").fontWeight(.bold) + Text(" Project").fontWeight(.regular))
                     .font(.system(size: 28))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.text)
                     .lineLimit(1)
                     .fixedSize()
                     .padding(.bottom, 14.5)

@@ -199,9 +199,6 @@ struct LogbookTab: View {
                 ScreenHeader(title: "Logbook") {
                     HStack(spacing: 8) {
                         actionsMenu(matches)
-                        IconSquare(systemName: "plus", label: "Log an entry", filled: true) {
-                            if store.visibleJournals.isEmpty { showCreateJournal = true } else { showAddEntry = true }
-                        }
                     }
                 }
                 .padding(.bottom, 6)
@@ -631,7 +628,7 @@ private struct BusCard: View {
                 LogoTile(assetName: latest?.logoAssetName ?? "gspns", size: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(number).font(.mono(17, .bold)).foregroundStyle(.white)
+                        Text(number).font(.mono(17, .bold)).foregroundStyle(AppTheme.text)
                         Spacer(minLength: 4)
                         Text("\(entries.count)×")
                             .font(.mono(16, .bold))
@@ -668,7 +665,7 @@ private struct LogoTile: View {
     }
 }
 
-private struct GarageEntriesSheet: View {
+struct GarageEntriesSheet: View {
     let entries: [IOSJournalEntry]
     let onEdit: (IOSJournalEntry) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -693,7 +690,7 @@ private struct GarageEntriesSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(latest?.effectiveModel ?? "Unknown model")
                                     .font(.headline.bold())
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(AppTheme.text)
                                 Text((latest?.busSize ?? "").isEmpty ? "Size not set" : (latest?.busSize ?? ""))
                                     .font(.caption)
                                     .foregroundStyle(AppTheme.textMuted)
@@ -702,7 +699,7 @@ private struct GarageEntriesSheet: View {
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text("\(entries.count)")
                                     .font(.mono(28, .bold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(AppTheme.text)
                                 Eyebrow(text: entries.count == 1 ? "entry" : "entries", color: AppTheme.textMuted)
                             }
                         }

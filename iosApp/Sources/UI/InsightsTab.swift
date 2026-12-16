@@ -18,9 +18,8 @@ struct InsightsTab: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                ScreenHeader(title: "Stats")
+                ScreenHeader(title: "Stats") { OverviewScope() }
                     .padding(.bottom, 6)
-                NetworkScope()
 
                 if store.visibleJournals.count > 1 {
                     scopePicker
@@ -40,7 +39,8 @@ struct InsightsTab: View {
                         subtitle: "Pick another collection or log an entry to see its breakdown."
                     )
                 } else {
-                    StatsContent(summary: summary, travel: store.travelSummary(for: selectedScope == "all" ? nil : selectedScope))
+                    StatsContent(summary: summary, travel: store.travelSummary(for: selectedScope == "all" ? nil : selectedScope),
+                                 journalID: selectedScope == "all" ? nil : selectedScope)
                 }
             }
             .padding(.horizontal, 16)
@@ -63,11 +63,12 @@ struct InsightsTab: View {
 private struct StatsContent: View {
     let summary: IOSInsightsSummary
     let travel: TravelSummary
+    let journalID: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if travel.rides > 0 {
-                RideTimeStats(data: travel)
+                RideTimeStats(data: travel, journalID: journalID)
             } else {
                 SectionLabel(title: "Time on board")
                 Panel {
@@ -118,7 +119,7 @@ private struct StatsContent: View {
                     label: "Latest streak",
                     value: "\(summary.currentStreak)d",
                     caption: "consecutive days",
-                    valueColor: summary.currentStreak > 1 ? AppTheme.accent : .white
+                    valueColor: summary.currentStreak > 1 ? AppTheme.accent : AppTheme.text
                 )
             }
         }
@@ -134,7 +135,7 @@ private struct StatsContent: View {
                         Eyebrow(text: "Most logged", color: AppTheme.textMuted)
                         Text("Line \(summary.topLineLabel)")
                             .font(.mono(22, .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppTheme.text)
                     }
                     Spacer()
                     Tag(text: "\(summary.topLineCount * 100 / max(summary.totalLogs, 1))% of entries")
@@ -230,6 +231,15 @@ private struct PrivateTravelStats: View {
                 }
                 SectionLabel(title: "Most visited stations")
                 stationList
+                if !data.stationPairs.isEmpty {
+                    SectionLabel(title: "Frequent stop pairs")
+                    Panel(rows: true) {
+                        ForEach(Array(data.stationPairs.prefix(5).enumerated()), id: \.offset) { index, pair in
+                            KeyValueRow(key: pair.label, value: "\(pair.rides) " + (pair.rides == 1 ? "ride" : "rides"),
+                                        showDivider: index < min(5, data.stationPairs.count) - 1)
+                        }
+                    }
+                }
             }
         }
     }

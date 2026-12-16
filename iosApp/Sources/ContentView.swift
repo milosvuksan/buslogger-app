@@ -8,49 +8,51 @@ struct ContentView: View {
     @State private var showAddEntry = false
     @State private var closing: EntryEditTarget?
 
-    init() {
-        let tabBar = UITabBarAppearance()
-        tabBar.configureWithOpaqueBackground()
-        tabBar.backgroundColor = UIColor(AppTheme.bgDeep)
-        tabBar.shadowColor = UIColor(AppTheme.borderMuted)
-        let item = UITabBarItemAppearance()
-        item.normal.iconColor = UIColor(AppTheme.textMuted)
-        item.normal.titleTextAttributes = [.foregroundColor: UIColor(AppTheme.textMuted), .font: UIFont.systemFont(ofSize: 10, weight: .semibold)]
-        item.selected.iconColor = UIColor(AppTheme.primaryLight)
-        item.selected.titleTextAttributes = [.foregroundColor: UIColor(AppTheme.primaryLight), .font: UIFont.systemFont(ofSize: 10, weight: .bold)]
-        tabBar.stackedLayoutAppearance = item
-        tabBar.inlineLayoutAppearance = item
-        tabBar.compactInlineLayoutAppearance = item
-        UITabBar.appearance().standardAppearance = tabBar
-        UITabBar.appearance().scrollEdgeAppearance = tabBar
-    }
+    @AppStorage("appearance.dark") private var dark = true
 
     var body: some View {
         ZStack {
             AppBackground()
             TabView(selection: $selection) {
                 HomeTab(selection: $selection, showCreateJournal: $showCreateJournal, showAddEntry: $showAddEntry)
+                    .toolbar(.hidden, for: .tabBar)
                     .tabItem { Label("Overview", systemImage: "square.grid.2x2") }
                     .tag(AppTab.home)
 
                 LogbookTab(showCreateJournal: $showCreateJournal, showAddEntry: $showAddEntry)
+                    .toolbar(.hidden, for: .tabBar)
                     .tabItem { Label("Logbook", systemImage: "bus") }
                     .tag(AppTab.logbook)
 
                 RoutesTab()
+                    .toolbar(.hidden, for: .tabBar)
                     .tabItem { Label("Routes", systemImage: "map") }
                     .tag(AppTab.routes)
 
                 InsightsTab()
+                    .toolbar(.hidden, for: .tabBar)
                     .tabItem { Label("Stats", systemImage: "chart.bar.xaxis") }
                     .tag(AppTab.insights)
 
                 SettingsTab()
+                    .toolbar(.hidden, for: .tabBar)
                     .tabItem { Label("Settings", systemImage: "gearshape") }
                     .tag(AppTab.settings)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                OpenLogBar { closing = $0 }
+                VStack(spacing: 0) {
+                    AppMasthead(selection: $selection, dark: $dark)
+                    if selection != .home { OpenLogBar { closing = $0 } }
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if let removed = store.deletedEntry { undoBar(removed) }
+                    JournalNavigation(selection: $selection) {
+                        if store.visibleJournals.isEmpty { showCreateJournal = true }
+                        else { showAddEntry = true }
+                    }
+                }
             }
             .tint(AppTheme.primaryLight)
         }
@@ -60,7 +62,7 @@ struct ContentView: View {
             showAddEntry = false
             closing = nil
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(dark ? .dark : .light)
         .alert("Collection error", isPresented: Binding(
             get: { store.loadError != nil },
             set: { if !$0 { store.loadError = nil } }
@@ -88,6 +90,27 @@ struct ContentView: View {
                 .presentationDetents([.large])
         }
     }
+
+    private func undoBar(_ removed: EntryEditTarget) -> some View {
+        let kind = removed.entry.entryKind
+        let message = kind == "sighting" ? "Sighting deleted" : kind == "ride" ? "Ride deleted" : "Entry deleted"
+        return HStack {
+            Text(message)
+            Spacer()
+            Button { store.undoDeletion(removed) } label: {
+                Text("Undo").frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(AppTheme.surface)
+        .task(id: removed.id) {
+            let extended = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+            UIAccessibility.post(notification: .announcement, argument: message + ". Undo available.")
+            do { try await Task.sleep(nanoseconds: extended ? 25_000_000_000 : 8_000_000_000) }
+            catch { return }
+            if store.deletedEntry?.id == removed.id { store.deletedEntry = nil }
+        }
+    }
 }
 
 enum AppTab {
@@ -103,18 +126,8 @@ private struct OpenLogBar: View {
     @EnvironmentObject private var store: JournalStore
     let close: (EntryEditTarget) -> Void
 
-    private var targets: [EntryEditTarget] {
-        store.journals.flatMap { journal in
-            journal.entries.compactMap { entry -> EntryEditTarget? in
-                guard entry.isOpen, entry.entryKind == "ride", entry.exitTime.isEmpty,
-                      entry.exitStation == nil, store.preferences.enabled.contains(entry.networkId) else { return nil }
-                return EntryEditTarget(journalID: journal.id, entry: entry)
-            }
-        }.sorted { $0.entry.sightingSortKey > $1.entry.sightingSortKey }
-    }
-
     var body: some View {
-        let logs = targets
+        let logs = store.openRides
         if let latest = logs.first {
             AdaptiveRow(spacing: 6) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -141,5 +154,86 @@ private struct OpenLogBar: View {
             .padding(.vertical, 6)
             .background(AppTheme.surface)
         }
+    }
+}
+
+private struct AppMasthead: View {
+    @EnvironmentObject private var cloud: IOSCloudSyncService
+    @Binding var selection: AppTab
+    @Binding var dark: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { selection = .home } label: {
+                (Text("Bus").foregroundColor(AppTheme.text) + Text("Logger").foregroundColor(AppTheme.primaryLight))
+                    .font(.title3.bold()).lineLimit(1).minimumScaleFactor(0.7).frame(minHeight: 44)
+            }
+            .accessibilityLabel("BusLogger, Overview")
+            Spacer(minLength: 4)
+            Button { dark.toggle() } label: {
+                Image(systemName: dark ? "sun.max" : "moon").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(dark ? "Switch to light mode" : "Switch to dark mode")
+            Button { selection = .settings } label: {
+                Image(systemName: "gearshape").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Settings")
+            .accessibilityAddTraits(selection == .settings ? .isSelected : [])
+            if cloud.signedIn {
+                Button { selection = .settings } label: {
+                    Text(String(cloud.email.prefix(1)).uppercased())
+                        .font(.subheadline.bold()).foregroundStyle(AppTheme.primaryLight)
+                        .frame(width: 34, height: 34).background(AppTheme.surfaceAlt, in: Circle())
+                        .frame(width: 44, height: 44)
+                }.accessibilityLabel("Account settings")
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(AppTheme.textMuted)
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 6)
+        .background(AppTheme.surface)
+        .overlay(alignment: .bottom) { Hairline() }
+    }
+}
+
+private struct JournalNavigation: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var selection: AppTab
+    let add: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            destination(.home, "Overview", "square.grid.2x2")
+            destination(.logbook, "Logbook", "book")
+            Button(action: add) {
+                Image(systemName: "plus")
+                    .font(.system(size: 21, weight: .medium)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48)
+                    .background(AppTheme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .accessibilityLabel("Log entry")
+            destination(.routes, "Routes", "map")
+            destination(.insights, "Stats", "chart.bar")
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 6).padding(.horizontal, 4)
+        .background(AppTheme.surface)
+        .overlay(alignment: .top) { Hairline() }
+    }
+
+    private func destination(_ tab: AppTab, _ title: String, _ icon: String) -> some View {
+        Button { selection = tab } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 19, weight: selection == tab ? .bold : .regular))
+                if !typeSize.isAccessibilitySize {
+                    Text(title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                }
+            }
+            .foregroundStyle(selection == tab ? AppTheme.primaryLight : AppTheme.textMuted)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selection == tab ? .isSelected : [])
     }
 }

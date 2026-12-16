@@ -28,7 +28,7 @@ in Release with the [Kotlin direct integration settings](https://kotlinlang.org/
 Confirm the signing team and build number in Xcode. Inspect the archived
 app for the `network` folder and `PrivacyInfo.xcprivacy` at the bundle root.
 The manifest declares [CA92.1](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons)
-for this app’s own user defaults, including the remembered Routes city, the
+for this app’s own user defaults, including appearance, the remembered Routes city, the
 sync device ID and legacy journal migration. Review Xcode’s privacy report
 and validate the archive for any additional SDK requirements before uploading.
 
@@ -59,7 +59,8 @@ stations are saved to the journal.
 ### Starting and closing logs
 
 1. In airplane mode simulate a position near a Novi Sad interchange. Start a
-   new ride and verify that the nearest stops appear in distance order. Try
+   new ride in Recommended or Detailed. Verify that the nearest stops appear
+   in distance order. Try
    **4**, then **4A** and an unknown line, then clear the line. Check that
    suggestions update without changing the chosen station. Search and the map
    should work if location is unavailable.
@@ -69,9 +70,10 @@ stations are saved to the journal.
    stop and cancel. Confirm that the open entry still has no exit.
 3. Repeat and select **Save exit**. Confirm one entry with its original ID,
    boarding time and station, the new exit, and no open log bar. Try crossing
-   midnight and check that **Exit next day** starts enabled for a ride boarded
-   yesterday with an earlier exit clock.
-4. Start two logs in different collections. Use the **Close log** menu to
+   midnight and check that **Exit next day** starts unchecked for a ride boarded
+   yesterday with an earlier exit clock. Confirm it to include the duration.
+4. Start two logs in different collections. Choose **Keep both open**.
+   Use the **Close log** menu outside Overview to
    choose one. Confirm the other remains open after sync and relaunch. Switch
    accounts and ensure the bar only shows the current account's open rides.
 5. Save a sighting, a past ride, a ride with a completed exit, and a ride with
@@ -151,18 +153,44 @@ Regenerate the project before testing. The existing folder resource now includes
 1. Try Minimum, Recommended and Detailed at onboarding, registration and in
    Settings. Reopen each account and inspect its own selection. Older settings
    without a preference should start at Recommended.
-2. In Minimum save a line alone twice, then reveal the garage field and save
-   only a garage number. In Recommended try both combinations. Check the
-   exported rides for a boarding clock and the open flag. Clear the boarding
-   time in the optional fields and check that the ride saves closed.
+2. With location permission undecided, start a new ride in Minimum. Check
+   that line, model and size are visible. No boarding stop, nearby list or
+   location prompt should appear. Switch to a sighting and verify the same
+   for **Seen at**. Reveal **Time and stop** or **Times and stops** to choose
+   a station. In fresh drafts save a line alone twice, then use **Add garage
+   number** to save only a garage number. Recommended shows both the number
+   and station fields initially. Check exported rides for a boarding clock
+   and the open flag. Clear the time and check that the ride saves closed.
 3. In Detailed review the visible initial time, add an overnight exit and both
    stops, then edit under Minimum. Check that every value survives the edit.
    Confirm a map-selected boarding stop remains visible under every level.
 4. Under Entries open either repeated line-only entry directly. By vehicle
    must keep both separate. Open a numbered vehicle and edit one history row.
    Check that neither editing nor filtering affects other logs.
+   Delete a sighting, tap **Undo** and check that it returns once to the
+   original collection. Switching accounts must dismiss the Undo action.
 5. For BG Voz accept a corridor or a marking, reject a new service-only log
    and allow editing an older service-only entry without fabricating a number.
 6. Try 50 and 51 characters for line and vehicle numbers, 300 and 301 for
    the line name, and 200 and 201 for collection name, operator and service
    number. Overlong drafts should remain editable with a visible warning.
+
+## Overview and Stats checks
+
+1. On a compact phone and at large Dynamic Type sizes, switch themes with
+   the sun or moon button. Verify the selection under **Dark mode** in
+   Settings and after relaunch. Check all four tabs and the central add button.
+2. From Overview, use **Repeat commute**. Confirm the new draft retains the
+   selected line and boarding stop, starts now and leaves the vehicle blank.
+   Cancel and confirm the original is unchanged.
+3. Start a second ride with a first ride in progress. Cancel once, then
+   transfer. Only the selected ride should close, at the new boarding time.
+   For a 23:55 start and a 00:10 transfer the next day, check that the
+   transfer option is hidden. Close the original ride separately and confirm
+   **Exit next day** to add 15 minutes to the original boarding date.
+   When a route diagram is available, choose an exit
+   on the map and confirm that saving still requires **Save exit**.
+4. In Stats check the most ridden line, busiest month and weekday, median
+   duration and popular station pairs against synthetic rides. Open a ranked
+   vehicle and edit one entry. Open a sighting and test both canceling and
+   confirming **Delete sighting**.

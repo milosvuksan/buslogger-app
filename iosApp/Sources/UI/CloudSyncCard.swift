@@ -160,7 +160,7 @@ struct CloudSyncCard: View {
     private var signedInControls: some View {
         Text(cloud.email)
             .font(.mono(14))
-            .foregroundStyle(.white)
+            .foregroundStyle(AppTheme.text)
         if !cloud.verified {
             Text("Verify your email before syncing.")
                 .font(.subheadline)
@@ -204,7 +204,7 @@ struct CloudSyncCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(conflict.title)
                         .font(.mono(14))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(AppTheme.text)
                     Text(conflict.detail)
                         .font(.caption)
                         .foregroundStyle(AppTheme.textSoft)

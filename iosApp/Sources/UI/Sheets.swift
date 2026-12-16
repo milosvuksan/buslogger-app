@@ -98,11 +98,15 @@ struct EntryEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
     let mode: EntryEditorMode
     let closing: Bool
+    let prefillExit: IOSRideStationSelection?
     @State private var keepOpen = true
 
     @State private var detailLevel = LogDetail.recommended
     @State private var showNumber = false
     @State private var showTrip = false
+    @State private var transferOptions: [EntryEditTarget] = []
+    @State private var reviewingTransfer = false
+    @State private var convertingOpenRide = false
     @State private var saveError: String?
     @State private var city: String
     @State private var transportMode: String
@@ -331,7 +335,8 @@ struct EntryEditorSheet: View {
         }
     }
 
-    init(mode: EntryEditorMode, closing: Bool = false, prefillLineNumber: String = "",
+    init(mode: EntryEditorMode, closing: Bool = false, prefillExit: IOSRideStationSelection? = nil,
+         prefillLineNumber: String = "",
          prefillLineTitle: String = "", prefillStation: IOSRideStationSelection? = nil,
          prefillCity: String = "", prefillMode: String = "", prefillRoute: String = "") {
         _city = State(initialValue: prefillCity)
@@ -339,6 +344,7 @@ struct EntryEditorSheet: View {
         _routeId = State(initialValue: prefillRoute)
         self.mode = mode
         self.closing = closing
+        self.prefillExit = prefillExit
         let capturedAt = Date.now
         _lineNumber = State(initialValue: prefillLineNumber)
         _lineTitle = State(initialValue: prefillLineTitle)
@@ -533,7 +539,9 @@ struct EntryEditorSheet: View {
             }
             .listRowBackground(AppTheme.surface)
         }
-        if case .create = mode, seeded {
+        // Only mount NearbyStations after the rider asks for stops. Its task requests location.
+        if case .create = mode, seeded,
+           detailLevel != .minimum || showTrip || boardingStation != nil {
             Section(entryKind == "sighting" ? "Seen at" : "Boarding station") {
                 if boardingStation == nil {
                     NearbyStations(networkId: city, transportMode: transportMode,
@@ -637,32 +645,34 @@ struct EntryEditorSheet: View {
 
     @ViewBuilder private var editorFields: some View {
         primaryFields
-        startFields
         Section { modelFields }
             .listRowBackground(AppTheme.surface)
+        startFields
         if showTrip {
             tripFields
         } else {
             Section {
-                Button(entryKind == "sighting" ? "Edit time" : "Edit times and exit station") { showTrip = true }
+                Button { showTrip = true } label: {
+                    Label(entryKind == "sighting" ? "Time and stop" : "Times and stops", systemImage: "clock")
+                }
             }
             .listRowBackground(AppTheme.surface)
         }
         Section {
             contextFields
             collectionField
-            dateField
+            if showTrip { dateField }
         }
         .listRowBackground(AppTheme.surface)
-        optionalFields
+        if detailLevel != .minimum || showTrip { optionalFields }
 
         if case let .edit(journalID, entry) = mode {
             Section {
-                Button("Delete entry", role: .destructive) { deleting = true }
-                    .confirmationDialog("Delete this entry?", isPresented: $deleting, titleVisibility: .visible) {
-                        Button("Delete entry", role: .destructive) {
-                            store.deleteEntry(journalID: journalID, original: entry)
-                            dismiss()
+                let deleteLabel = entry.entryKind == "sighting" ? "Delete sighting" : "Delete entry"
+                Button(deleteLabel, role: .destructive) { deleting = true }
+                    .confirmationDialog(deleteLabel + "?", isPresented: $deleting, titleVisibility: .visible) {
+                        Button(deleteLabel, role: .destructive) {
+                            finish(store.deleteEntry(journalID: journalID, original: entry))
                         }
                     }
             }
@@ -686,7 +696,7 @@ struct EntryEditorSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(saveLabel) {
-                        save()
+                        reviewSave()
                     }
                     .disabled(!canSave)
                 }
@@ -699,6 +709,27 @@ struct EntryEditorSheet: View {
                 Button("OK", role: .cancel) { saveError = nil }
             } message: {
                 Text(saveError ?? "")
+            }
+            .confirmationDialog("A ride is in progress", isPresented: $reviewingTransfer, titleVisibility: .visible) {
+                ForEach(eligibleTransfers) { target in
+                    Button("Transfer from " + target.entry.rideTitle + " · " + target.entry.sightingLabel) {
+                        save(transferring: target)
+                    }
+                }
+                Button(transferOptions.count == 1 ? "Keep both open" : "Keep all open") { save() }
+                Button("Back", role: .cancel) {}
+            } message: {
+                if eligibleTransfers.count < transferOptions.count {
+                    Text("Transfer is available for rides started at or before " + sightingTime + " today. Close overnight rides separately and confirm Exit next day.")
+                } else {
+                    Text("Transfer closes the selected ride at " + sightingTime + " without adding an exit stop.")
+                }
+            }
+            .confirmationDialog("Change this open ride to a sighting?", isPresented: $convertingOpenRide, titleVisibility: .visible) {
+                Button("Save sighting", role: .destructive) { save() }
+                Button("Back", role: .cancel) {}
+            } message: {
+                Text("The ride will no longer appear in rides in progress or count toward time on board.")
             }
             .onAppear(perform: seedIfNeeded)
             .onChange(of: earlierExit) { earlier in
@@ -755,7 +786,7 @@ struct EntryEditorSheet: View {
     private var title: String {
         if closing { return "Close log" }
         switch mode {
-        case .create: return "Log an entry"
+        case .create: return "Log entry"
         case .edit: return "Edit entry"
         }
     }
@@ -763,7 +794,7 @@ struct EntryEditorSheet: View {
     private var saveLabel: String {
         if closing { return "Save exit" }
         switch mode {
-        case .create: return keepOpen && canKeepOpen ? "Start log" : "Add"
+        case .create: return keepOpen && canKeepOpen ? "Start ride" : "Save"
         case .edit: return "Save"
         }
     }
@@ -816,20 +847,42 @@ struct EntryEditorSheet: View {
             boardingStation = entry.boardingStation
             exitStation = entry.exitStation
             if closing {
+                exitStation = prefillExit ?? entry.exitStation
                 let now = Date.now
                 exitTime = currentRideTime(now)
-                exitNextDay = Calendar.current.isDateInYesterday(sightingDate) && earlierExit
+                exitNextDay = false
             }
         }
         showNumber = detailLevel != .minimum || !garageNumber.isEmpty || !savedVehicle.isEmpty
         showTrip = detailLevel == .detailed
         if case .edit = mode {
-            showTrip = showTrip || !sightingTime.isEmpty || !exitTime.isEmpty ||
-                boardingStation != nil || exitStation != nil
+            showTrip = showTrip || detailLevel == .recommended ||
+                boardingStation != nil || exitStation != nil || !exitTime.isEmpty
         }
     }
 
-    private func save() {
+    private var eligibleTransfers: [EntryEditTarget] {
+        let day = ISO8601DateFormatter.entryDateFormatter.string(from: sightingDate)
+        return transferOptions.filter { $0.entry.canTransfer(on: day, at: sightingTime) }
+    }
+
+    private func reviewSave() {
+        if case .create = mode, keepOpen, canKeepOpen {
+            let options = store.openRides
+            if !options.isEmpty {
+                transferOptions = options
+                reviewingTransfer = true
+                return
+            }
+        }
+        if case let .edit(_, entry) = mode, !closing, entry.isOpen, entryKind == "sighting" {
+            convertingOpenRide = true
+            return
+        }
+        save()
+    }
+
+    private func save(transferring target: EntryEditTarget? = nil) {
         guard canSave, let normalizedExit = normalizedRideTime(exitTime) else { return }
         if closing, case let .edit(journalID, original) = mode {
             var closed = original
@@ -861,7 +914,7 @@ struct EntryEditorSheet: View {
         let saved: Bool
         switch mode {
         case .create:
-            saved = store.addEntry(to: destination, entry: entry)
+            saved = store.addEntry(to: destination, entry: entry, transferring: target)
         case let .edit(journalID, original):
             entry.id = original.id
             // Editing one field must not complete unrelated blanks from a newer
@@ -896,7 +949,7 @@ struct EntryEditorSheet: View {
 }
 
 
-private enum StationPickerMode: String, Identifiable {
+enum StationPickerMode: String, Identifiable {
     case map, list
     var id: String { rawValue }
 }
@@ -971,7 +1024,7 @@ private struct IOSStationField: View {
     }
 }
 
-private struct IOSStationPicker: View {
+struct IOSStationPicker: View {
     @Environment(\.dismiss) private var dismiss
     let request: StationMapRequest
     let onSelect: (IOSRideStationSelection) -> Void

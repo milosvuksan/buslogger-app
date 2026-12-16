@@ -375,12 +375,41 @@ final class JournalStore: ObservableObject {
         persistCloudSettings()
     }
 
-    func addEntry(to journalID: String?, entry: IOSJournalEntry) -> Bool {
+    var openRides: [EntryEditTarget] {
+        journals.flatMap { journal in
+            journal.entries.compactMap { entry -> EntryEditTarget? in
+                guard entry.isOpen, entry.entryKind == "ride", entry.exitTime.isEmpty,
+                      entry.exitStation == nil, preferences.enabled.contains(entry.networkId) else { return nil }
+                return EntryEditTarget(journalID: journal.id, entry: entry)
+            }
+        }.sorted { $0.entry.sightingSortKey > $1.entry.sightingSortKey }
+    }
+
+    func addEntry(to journalID: String?, entry: IOSJournalEntry, transferring target: EntryEditTarget? = nil) -> Bool {
         guard let id = journalID ?? selectedJournal?.id,
               preferences.enabled.contains(entry.networkId),
               let index = journals.firstIndex(where: { $0.id == id && $0.accepts(entry.networkId) }) else {
             loadError = "This collection is no longer available. Ride was not saved."
             return false
+        }
+        if let target {
+            // Commit both legs through the same revision-checked journal snapshot.
+            let previous = target.entry
+            guard entry.isOpen, previous.isOpen, previous.entryKind == "ride",
+                  preferences.enabled.contains(previous.networkId),
+                  let source = journals.firstIndex(where: { $0.id == target.journalID }),
+                  let row = journals[source].entries.firstIndex(of: previous) else {
+                loadError = "That ride changed. Go back and review your open rides."
+                return false
+            }
+            guard entry.entryKind == "ride",
+                  previous.canTransfer(on: entry.dateOfSighting, at: entry.timeOfSighting) else {
+                loadError = "Transfers require a later or equal time on the same day. Close overnight rides separately and confirm Exit next day."
+                return false
+            }
+            journals[source].entries[row].exitTime = entry.timeOfSighting
+            journals[source].entries[row].exitNextDay = false
+            journals[source].entries[row].isOpen = false
         }
         // Entries without a clock share a date. Keep a new one before older
         // entries with the same date without inventing a boarding time.
@@ -401,14 +430,28 @@ final class JournalStore: ObservableObject {
         return persist()
     }
 
-    func deleteEntry(journalID: String, original: IOSJournalEntry) {
+    @Published var deletedEntry: EntryEditTarget?
+
+    func deleteEntry(journalID: String, original: IOSJournalEntry) -> Bool {
         guard let journalIndex = journals.firstIndex(where: { $0.id == journalID }),
               let entryIndex = journals[journalIndex].entries.firstIndex(of: original) else {
-            loadError = "This ride changed. Reopen it to review the latest version."
-            return
+            loadError = "This entry changed. Reopen it to review the latest version."
+            return false
         }
         journals[journalIndex].entries.remove(at: entryIndex)
-        persist()
+        guard persist() else { return false }
+        deletedEntry = EntryEditTarget(journalID: journalID, entry: original)
+        return true
+    }
+
+    func undoDeletion(_ target: EntryEditTarget) {
+        guard deletedEntry?.id == target.id else { return }
+        deletedEntry = nil
+        guard journalContaining(entryID: target.id) == nil else { return }
+        // Sync may already have recorded the deletion of the previous ID.
+        var restored = target.entry
+        restored.id = UUID().uuidString
+        _ = addEntry(to: target.journalID, entry: restored)
     }
 
     func journalContaining(entryID: String) -> IOSJournal? {
@@ -478,6 +521,7 @@ final class JournalStore: ObservableObject {
         let data = Data(current.toJson().utf8)
         guard let decoded = try? JSONDecoder().decode([IOSJournal].self, from: data) else {
             snapshot = nil
+            deletedEntry = nil
             journals = []
             selectedJournalID = nil
             lineOptions = defaultLineOptions
@@ -486,6 +530,7 @@ final class JournalStore: ObservableObject {
             return
         }
         let changedAccount = snapshot?.namespace != current.namespace
+        if changedAccount { deletedEntry = nil }
         snapshot = current
         journals = decoded
         let settings = try? JSONDecoder().decode(SyncedPresets.self, from: Data(cloud.bridge.loadSettingsJson().utf8))

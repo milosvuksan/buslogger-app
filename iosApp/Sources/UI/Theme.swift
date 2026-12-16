@@ -1,46 +1,38 @@
 import SwiftUI
+import UIKit
 
-extension Color {
-    init(hex: UInt32, opacity: Double = 1) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: opacity
-        )
-    }
-}
-
-/// Design tokens shared with losmi.rs: GitHub-dark surfaces, royal blue primary, teal accent.
+/// The native controls and all sheets resolve these colours in the active appearance.
 enum AppTheme {
-    static let bg = Color(hex: 0x0D1117)
-    static let bgDeep = Color(hex: 0x0A0E14)
-    static let surface = Color(hex: 0x161B22)
-    static let surfaceAlt = Color(hex: 0x1A1F26)
-    static let border = Color(hex: 0x30363D)
-    static let borderMuted = Color(hex: 0x21262D)
-
-    static let text = Color(hex: 0xE6E6E6)
-    static let textSoft = Color(hex: 0xB0B8C4)
-    static let textMuted = Color(hex: 0x8B949E)
-    static let eyebrow = Color(hex: 0x9EB3FF)
-
-    static let primary = Color(hex: 0x4169E1)
-    static let primaryLight = Color(hex: 0x6B8AFF)
-    static let accent = Color(hex: 0x19A6B3)
-    static let success = Color(hex: 0x3FB950)
-    static let warning = Color(hex: 0xD29922)
-    static let danger = Color(hex: 0xF85149)
-
-    static let primaryGradient = LinearGradient(colors: [primary, primaryLight], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let iconGradient = LinearGradient(colors: [primary, accent], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let panelGradient = LinearGradient(colors: [surface, surfaceAlt], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let headerLine = LinearGradient(colors: [primary, primaryLight], startPoint: .leading, endPoint: .trailing)
+    private static func pair(_ day: UInt32, _ night: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? night : day
+            return UIColor(red: CGFloat((hex >> 16) & 0xff) / 255,
+                           green: CGFloat((hex >> 8) & 0xff) / 255,
+                           blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+        })
+    }
+    static let bg = pair(0xF5F7FB, 0x0D1117)
+    static let surface = pair(0xFFFFFF, 0x161B22)
+    static let surfaceAlt = pair(0xE8F2FF, 0x1A2332)
+    static let border = pair(0xCCD6E4, 0x3B4655)
+    static let borderMuted = pair(0xE1E6EF, 0x2A323E)
+    static let text = pair(0x13233E, 0xF1F4F9)
+    static let textSoft = pair(0x344A6A, 0xBFCBDE)
+    static let textMuted = pair(0x586880, 0xA5B0BF)
+    static let eyebrow = pair(0x1646BD, 0xBFD0FF)
+    static let primary = pair(0x315CCA, 0x385ED0)
+    static let primaryLight = pair(0x245BDE, 0x93ACFF)
+    static let accent = pair(0x0B7259, 0x6CE0BC)
+    static let success = pair(0x07624E, 0x73E4C1)
+    static let status = pair(0xD5F3E9, 0x123A33)
+    static let warning = pair(0x865500, 0xF8C564)
+    static let danger = pair(0xB0232A, 0xFF948C)
+    static let headerLine = LinearGradient(colors: [pair(0x4169E1, 0x527CF5), pair(0x779BFF, 0x93ACFF)],
+                                           startPoint: .leading, endPoint: .trailing)
 }
 
 extension Font {
-    /// Tabular, monospaced numerals for counts, garage numbers and dates.
+    /// Tabular numerals keep clocks and rankings aligned at every text size.
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
         let style: Font.TextStyle
         switch size {
@@ -54,7 +46,7 @@ extension Font {
         case ...30: style = .title
         default: style = .largeTitle
         }
-        return .system(style, design: .monospaced).weight(weight)
+        return .system(style).weight(weight).monospacedDigit()
     }
 }
 
@@ -129,7 +121,7 @@ struct ScreenHeader<Trailing: View>: View {
                 Text(title)
                     .font(.title.bold())
                     .accessibilityAddTraits(.isHeader)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.text)
                 Spacer()
                 trailing
             }
@@ -148,7 +140,7 @@ extension ScreenHeader where Trailing == EmptyView {
     }
 }
 
-/// `RECENT RIDES ──────────── ALL →`
+/// Section heading and its optional drill-down action.
 struct SectionLabel: View {
     let title: String
     var action: String? = nil
@@ -156,15 +148,15 @@ struct SectionLabel: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Eyebrow(text: title, color: AppTheme.textMuted)
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(AppTheme.text)
                 .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
-            Rectangle()
-                .fill(AppTheme.borderMuted)
-                .frame(height: 1)
+            Spacer(minLength: 0)
             if let action, let handler {
                 Button(action: handler) {
-                    Eyebrow(text: action + " →", color: AppTheme.primaryLight)
+                    Text(action + " ›").font(.subheadline.weight(.semibold)).foregroundStyle(AppTheme.primaryLight)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -229,10 +221,10 @@ struct Panel<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(padding)
-        .background(AppTheme.panelGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(highlighted ? AppTheme.primary.opacity(0.6) : Color.white.opacity(0.08), lineWidth: 1)
+                .stroke(highlighted ? AppTheme.primary.opacity(0.6) : AppTheme.borderMuted, lineWidth: 1)
         )
     }
 }
@@ -242,7 +234,7 @@ struct MetricTile: View {
     let label: String
     let value: String
     var caption: String? = nil
-    var valueColor: Color = .white
+    var valueColor: Color = AppTheme.text
     var progress: Double? = nil
 
     var body: some View {
@@ -313,7 +305,7 @@ struct ShareRow: View {
                 Spacer(minLength: 8)
                 Text("\(value)")
                     .font(.mono(13))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.text)
                 Text("\(percent)%")
                     .font(.mono(12, .regular))
                     .foregroundStyle(AppTheme.textMuted)
@@ -361,7 +353,7 @@ struct ColumnChart: View {
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
                     Text(point.value > 0 ? "\(point.value)" : " ")
                         .font(.mono(10, .medium))
-                        .foregroundStyle(index == peakIndex ? Color.white : AppTheme.textMuted)
+                        .foregroundStyle(index == peakIndex ? AppTheme.text : AppTheme.textMuted)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -486,7 +478,7 @@ struct SegmentedBar: View {
                             .foregroundStyle(AppTheme.textSoft)
                         Text("\(segment.value * 100 / total)%")
                             .font(.mono(12))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppTheme.text)
                     }
                 }
             }
@@ -521,7 +513,7 @@ struct KeyValueRow: View {
                 Spacer()
                 Text(value)
                     .font(.mono(14))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.text)
             }
             .padding(.vertical, 10)
             .accessibilityElement(children: .combine)
@@ -543,7 +535,7 @@ struct Pill: View {
             HStack(spacing: 6) {
                 Text(text)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(selected ? Color.white : AppTheme.textSoft)
+                    .foregroundStyle(selected ? AppTheme.primaryLight : AppTheme.textSoft)
                     .lineLimit(1)
                 if let count {
                     Text("\(count)")
@@ -581,7 +573,7 @@ struct PrimaryButtonStyle: ButtonStyle {
                 .frame(minHeight: 48)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(isEnabled ? AnyShapeStyle(AppTheme.primaryGradient) : AnyShapeStyle(AppTheme.border))
+                        .fill(isEnabled ? AnyShapeStyle(AppTheme.primary) : AnyShapeStyle(AppTheme.border))
                 )
                 .opacity(configuration.isPressed ? 0.85 : 1)
         }
@@ -622,7 +614,7 @@ struct IconSquare: View {
                 .frame(width: 44, height: 44)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(filled ? AnyShapeStyle(AppTheme.primaryGradient) : AnyShapeStyle(AppTheme.surface))
+                        .fill(filled ? AnyShapeStyle(AppTheme.primary) : AnyShapeStyle(AppTheme.surface))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -634,7 +626,7 @@ struct IconSquare: View {
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white)
                             .frame(width: 16, height: 16)
-                            .background(AppTheme.accent, in: Circle())
+                            .background(AppTheme.primary, in: Circle())
                             .offset(x: -2, y: 2)
                     }
                 }
@@ -645,7 +637,7 @@ struct IconSquare: View {
     }
 }
 
-/// Gradient icon tile, like the site's `.card-icon`.
+/// A simple system symbol on the selected surface.
 struct IconTile: View {
     let systemName: String
     var size: CGFloat = 40
@@ -653,9 +645,9 @@ struct IconTile: View {
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: size * 0.45, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(AppTheme.text)
             .frame(width: size, height: size)
-            .background(AppTheme.iconGradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(AppTheme.surfaceAlt, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -671,7 +663,7 @@ struct EmptyState: View {
             IconTile(systemName: systemImage)
             Text(title)
                 .font(.headline.bold())
-                .foregroundStyle(.white)
+                .foregroundStyle(AppTheme.text)
                 .padding(.top, 14)
             Text(subtitle)
                 .font(.subheadline)

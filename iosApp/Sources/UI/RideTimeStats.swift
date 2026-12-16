@@ -3,7 +3,17 @@ import shared
 
 struct RideTimeStats: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var store: JournalStore
     let data: TravelSummary
+    let journalID: String?
+    @State private var vehicle: VehicleHistory?
+    @State private var selected: EntryEditTarget?
+    @State private var pendingEdit: EntryEditTarget?
+
+    private struct VehicleHistory: Identifiable {
+        let id: String
+        let entries: [IOSJournalEntry]
+    }
     @State private var index = 3
     @State private var lines = false
     @State private var time = false
@@ -44,6 +54,20 @@ struct RideTimeStats: View {
             records
             if period.rides > 0 { rankings }
         }
+        .sheet(item: $vehicle, onDismiss: {
+            selected = pendingEdit
+            pendingEdit = nil
+        }) { history in
+            GarageEntriesSheet(entries: history.entries) { entry in
+                if let journal = store.journalContaining(entryID: entry.id) {
+                    pendingEdit = EntryEditTarget(journalID: journal.id, entry: entry)
+                }
+            }
+        }
+        .sheet(item: $selected) { target in
+            EntryEditorSheet(mode: .edit(journalID: target.journalID, entry: target.entry))
+                .environmentObject(store)
+        }
     }
 
     private var records: some View {
@@ -52,9 +76,13 @@ struct RideTimeStats: View {
                 .font(.headline)
             caption("\(period.start) – \(period.end)")
             if period.rides > 0 {
+                record("Most ridden line", period.topLine)
+                record("Busiest month", period.busiestMonth)
+                record("Busiest weekday", period.busiestWeekday)
                 record("Most ridden vehicle", period.mostRidden)
                 record("Most time on one vehicle", period.mostTime)
                 record("Average ride", period.average, period.coverage)
+                record("Median ride", period.median, period.coverage)
                 record("Longest ride", period.longest, period.longestDetail)
                 if period.timed < period.rides {
                     caption("Only rides with both times and a positive duration contribute to time totals.").padding(.top, 8)
@@ -92,7 +120,19 @@ struct RideTimeStats: View {
             }.adaptiveSegments().onChange(of: time) { _ in limit = 5 }.padding(.vertical, 8)
             if let leader = ranked.first {
                 ForEach(Array(ranked.prefix(limit)), id: \.label) { row in
-                    rankRow(row, leader: leader)
+                    if lines {
+                        rankRow(row, leader: leader)
+                    } else {
+                        Button {
+                            let matches = store.visibleJournals.filter { journalID == nil || $0.id == journalID }
+                                .flatMap(\.entries).filter { $0.vehicleKey == row.label }
+                            if !matches.isEmpty { vehicle = VehicleHistory(id: row.label, entries: matches) }
+                        } label: {
+                            rankRow(row, leader: leader).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("View this vehicle’s rides and sightings across all dates.")
+                    }
                 }
             } else {
                 caption("No \(time ? "timed " : "")rides with a recorded \(lines ? "line" : "garage number").")
@@ -108,7 +148,10 @@ struct RideTimeStats: View {
         VStack(spacing: 6) {
             AdaptiveRow(spacing: 6) {
                 VStack(alignment: .leading) {
-                    Text((lines ? "Line " : "#") + row.label).font(.headline)
+                    HStack(spacing: 5) {
+                        Text((lines ? "Line " : row.label.hasPrefix("BG · ") ? "" : "#") + row.label).font(.headline)
+                        if !lines { Image(systemName: "chevron.right").font(.caption).foregroundStyle(AppTheme.primaryLight) }
+                    }
                     caption("\(row.timed) of \(row.rides) timed")
                 }
                 Spacer()
