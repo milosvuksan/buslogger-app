@@ -30,7 +30,7 @@ struct InsightsTab: View {
                     EmptyState(
                         systemImage: "chart.bar.xaxis",
                         title: "No data yet",
-                        subtitle: "Log a ride or sighting to see your stats."
+                        subtitle: "Log a ride to see your stats."
                     )
                 } else if scopedEntriesAreEmpty {
                     EmptyState(
@@ -197,9 +197,13 @@ private struct PrivateTravelStats: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel(title: "Your travel · All time")
             Panel {
-                Text("\(data.rides) rides · \(data.sightings) sightings · \(data.unknown) unknown")
+                Text(data.rides == 1 ? "1 ride" : "\(data.rides) rides")
+                if data.sightings + data.unknown > 0 {
+                    Text("Excluded from ride totals · \(data.sightings + data.unknown)")
+                        .font(.caption).foregroundStyle(AppTheme.textMuted)
+                }
                 if data.unknown > 0 {
-                    Text("Only rides count below. In Logbook, filter the entries you want to update and choose Classify entries.")
+                    Text("Only rides count below. In Logbook, filter the entries you want to update and choose Mark as rides.")
                         .font(.caption).foregroundStyle(AppTheme.textMuted).padding(.top, 8)
                 }
             }

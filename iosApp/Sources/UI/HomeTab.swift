@@ -38,7 +38,7 @@ struct HomeTab: View {
                     EmptyState(
                         systemImage: "bus",
                         title: store.visibleJournals.isEmpty ? "Start logging" : "No entries yet",
-                        subtitle: "Log your first ride or sighting.",
+                        subtitle: "Log your first ride.",
                         actionTitle: store.visibleJournals.isEmpty ? "Create collection" : "Log first entry",
                         action: logAction
                     )

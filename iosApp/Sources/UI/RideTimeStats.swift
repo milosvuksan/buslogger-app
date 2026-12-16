@@ -131,7 +131,7 @@ struct RideTimeStats: View {
                             rankRow(row, leader: leader).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("View this vehicle’s rides and sightings across all dates.")
+                        .accessibilityHint("View this vehicle’s entries across all dates.")
                     }
                 }
             } else {

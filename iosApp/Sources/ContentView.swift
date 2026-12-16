@@ -211,7 +211,7 @@ private struct JournalNavigation: View {
                     .frame(width: 48, height: 48)
                     .background(AppTheme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .accessibilityLabel("Log entry")
+            .accessibilityLabel("Log ride")
             destination(.routes, "Routes", "map")
             destination(.insights, "Stats", "chart.bar")
         }

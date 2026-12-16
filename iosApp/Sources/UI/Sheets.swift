@@ -33,7 +33,7 @@ struct JournalEditorSheet: View {
                     if trimmedName.utf16.count > 200 {
                         Text("Use up to 200 characters for the collection name.")
                     } else {
-                        Text("Collections group your rides and sightings.")
+                        Text("Collections group your rides.")
                     }
                 }
                 .listRowBackground(AppTheme.surface)
@@ -106,7 +106,6 @@ struct EntryEditorSheet: View {
     @State private var showTrip = false
     @State private var transferOptions: [EntryEditTarget] = []
     @State private var reviewingTransfer = false
-    @State private var convertingOpenRide = false
     @State private var saveError: String?
     @State private var city: String
     @State private var transportMode: String
@@ -379,15 +378,6 @@ struct EntryEditorSheet: View {
         }
     }
 
-    @ViewBuilder private var kindPicker: some View {
-        Picker("Entry type", selection: $entryKind) {
-            Text("Ride").tag("ride")
-            Text("Sighting").tag("sighting")
-            if case .edit = mode { Text("Unknown").tag("unknown") }
-        }
-        .adaptiveSegments()
-    }
-
     @ViewBuilder private var numberFields: some View {
         TextField(rail ? "Train marking" : "Garage number", text: Binding(get: { garageNumber }, set: {
             garageNumber = isBG ? $0 : $0.normalizedGarageNumber
@@ -623,7 +613,6 @@ struct EntryEditorSheet: View {
 
     private var primaryFields: some View {
         Section {
-            kindPicker
             if showNumber { numberFields }
             lineFields
             if !showNumber {
@@ -725,12 +714,6 @@ struct EntryEditorSheet: View {
                     Text("Transfer closes the selected ride at " + sightingTime + " without adding an exit stop.")
                 }
             }
-            .confirmationDialog("Change this open ride to a sighting?", isPresented: $convertingOpenRide, titleVisibility: .visible) {
-                Button("Save sighting", role: .destructive) { save() }
-                Button("Back", role: .cancel) {}
-            } message: {
-                Text("The ride will no longer appear in rides in progress or count toward time on board.")
-            }
             .onAppear(perform: seedIfNeeded)
             .onChange(of: earlierExit) { earlier in
                 if !earlier { exitNextDay = false }
@@ -786,7 +769,7 @@ struct EntryEditorSheet: View {
     private var title: String {
         if closing { return "Close log" }
         switch mode {
-        case .create: return "Log entry"
+        case .create: return "Log ride"
         case .edit: return "Edit entry"
         }
     }
@@ -874,10 +857,6 @@ struct EntryEditorSheet: View {
                 reviewingTransfer = true
                 return
             }
-        }
-        if case let .edit(_, entry) = mode, !closing, entry.isOpen, entryKind == "sighting" {
-            convertingOpenRide = true
-            return
         }
         save()
     }

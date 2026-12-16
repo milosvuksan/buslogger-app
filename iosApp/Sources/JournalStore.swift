@@ -142,15 +142,15 @@ final class JournalStore: ObservableObject {
         TravelInsights.shared.summarizeScoped(journals: snapshot?.journals ?? [], journalId: journalId, networkId: scopedCity, mode: modeScope)
     }
 
-    func classifyUnknown(in original: IOSJournal, ids: Set<String>, as kind: String) {
-        guard ["ride", "sighting"].contains(kind), let index = journals.firstIndex(of: original) else {
+    func markAsRides(in original: IOSJournal, ids: Set<String>) {
+        guard let index = journals.firstIndex(of: original) else {
             loadError = "This collection changed. Review it before classifying entries."
             return
         }
         journals[index].entries = original.entries.map { entry in
             guard entry.entryKind == "unknown", ids.contains(entry.id) else { return entry }
             var updated = entry
-            updated.entryKind = kind
+            updated.entryKind = "ride"
             return updated
         }
         persist()

@@ -49,7 +49,6 @@ private struct ClassificationBatch: Identifiable {
     let id = UUID()
     let journal: IOSJournal
     let entryIDs: Set<String>
-    let kind: String
 }
 
 /// Keep normalized labels local to the view and refresh them when a collection changes.
@@ -104,7 +103,6 @@ struct LogbookTab: View {
     @State private var showFilters = false
     @State private var confirmDelete = false
     @State private var confirmExport = false
-    @State private var kindFilter = ""
     @State private var batch: ClassificationBatch?
     @State private var reassignment: CityReassignment?
 
@@ -113,14 +111,13 @@ struct LogbookTab: View {
     }
 
     private var activeFilterCount: Int {
-        [!kindFilter.isEmpty, !lineFilter.isEmpty, !modelFilter.isEmpty, !sizeFilter.isEmpty, dateFilter != .all]
+        [!lineFilter.isEmpty, !modelFilter.isEmpty, !sizeFilter.isEmpty, dateFilter != .all]
             .filter { $0 }.count
     }
 
     private var filteredEntries: [IOSJournalEntry] {
         search.filter(journalEntriesForSelection, query: searchText).filter { entry in
-            (kindFilter.isEmpty || entry.entryKind == kindFilter)
-                && (lineFilter.isEmpty || entry.lineNumber == lineFilter)
+            (lineFilter.isEmpty || entry.lineNumber == lineFilter)
                 && (modelFilter.isEmpty || entry.busModel == modelFilter)
                 && (sizeFilter.isEmpty || entry.busSize == sizeFilter)
                 && dateFilter.includes(entry)
@@ -180,7 +177,6 @@ struct LogbookTab: View {
 
     private func clearFilters() {
         searchText = ""
-        kindFilter = ""
         lineFilter = ""
         modelFilter = ""
         sizeFilter = ""
@@ -220,17 +216,11 @@ struct LogbookTab: View {
                             Text("Entries").tag(false)
                             Text("By vehicle").tag(true)
                         }.adaptiveSegments()
-                        Picker("Entry type", selection: $kindFilter) {
-                            Text("All").tag("")
-                            Text("Rides").tag("ride")
-                            Text("Sightings").tag("sighting")
-                            Text("Unclassified").tag("unknown")
-                        }.adaptiveSegments()
                     }
                     searchRow
                     if showFilters { filterPanel }
                     summaryRow(entries: matches.count, buses: Set(matches.map(\.vehicleKey).filter { !$0.isEmpty }).count)
-                    classifyMenu(matches)
+                    markRidesButton(matches)
                     journalEntries(groups)
                 }
             }
@@ -302,11 +292,10 @@ struct LogbookTab: View {
         }
         .alert(item: $batch) { value in
             Alert(
-                title: Text("Mark as " + value.kind + "s?"),
+                title: Text("Mark as rides?"),
                 message: Text("This changes \(value.entryIDs.count) unclassified entries matching your current filters in “\(value.journal.name)”. Other entries stay unchanged."),
                 primaryButton: .default(Text("Confirm")) {
-                    store.classifyUnknown(in: value.journal, ids: value.entryIDs, as: value.kind)
-                    kindFilter = value.kind
+                    store.markAsRides(in: value.journal, ids: value.entryIDs)
                 },
                 secondaryButton: .cancel()
             )
@@ -334,20 +323,16 @@ struct LogbookTab: View {
         return store.journals.filter { $0.id != source.id && offered.contains($0.id) }
     }
 
-    @ViewBuilder private func classifyMenu(_ matches: [IOSJournalEntry]) -> some View {
+    @ViewBuilder private func markRidesButton(_ matches: [IOSJournalEntry]) -> some View {
         let ids = Set(matches.filter { $0.entryKind == "unknown" }.map(\.id))
         if !ids.isEmpty, let journal = store.selectedJournal {
-            Menu {
-                ForEach(["ride", "sighting"], id: \.self) { kind in
-                    Button("Mark as \(kind)s (\(ids.count))") {
-                        batch = ClassificationBatch(journal: journal, entryIDs: ids, kind: kind)
-                    }
-                }
+            Button {
+                batch = ClassificationBatch(journal: journal, entryIDs: ids)
             } label: {
                 AdaptiveRow {
                     Text("\(ids.count) unclassified").foregroundStyle(AppTheme.textMuted)
                     Spacer(minLength: 0)
-                    Label("Classify entries", systemImage: "chevron.down")
+                    Text("Mark as rides")
                 }
                 .font(.subheadline)
                 .frame(minHeight: 44)
