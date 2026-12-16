@@ -3,6 +3,5 @@
     <color name="brand_bg">#FF0D1117</color>
     <color name="brand_primary">#FF4169E1</color>
     <color name="brand_accent">#FF19A6B3</color>
-    <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>
