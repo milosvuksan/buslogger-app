@@ -1,0 +1,6 @@
+ALTER TABLE local_entry ADD COLUMN boarding_station_json TEXT;
+ALTER TABLE local_entry ADD COLUMN exit_station_json TEXT;
+CREATE TABLE transit_catalog_cache (
+  id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+  catalog_json TEXT NOT NULL
+);

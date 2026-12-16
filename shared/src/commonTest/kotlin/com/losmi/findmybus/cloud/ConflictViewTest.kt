@@ -20,7 +20,7 @@ class ConflictViewTest {
             json("garageNumber" to "1234", "lineNumber" to "7A", "dateOfSighting" to "2026-10-01")
         ))
 
-        assertEquals("Ride · bus 1234", view.title)
+        assertEquals("Entry · bus 1234", view.title)
         assertTrue(view.localDeleted)
         assertFalse(view.cloudDeleted)
         assertEquals("deleted", view.localSummary)
@@ -34,6 +34,44 @@ class ConflictViewTest {
         assertEquals("Collection · Main", view.title)
         assertTrue(view.cloudDeleted)
         assertEquals("missing", view.cloudSummary)
+    }
+
+    @Test
+    fun timeOnlyDifferencesAreVisible() {
+        val view = ConflictView.from(conflict(
+            json("dateOfSighting" to "2026-11-06", "timeOfSighting" to "08:15:32"),
+            json("dateOfSighting" to "2026-11-06", "timeOfSighting" to "09:30:00")
+        ))
+        assertEquals("2026-11-06 · boarded 08:15:32", view.localSummary)
+        assertEquals("2026-11-06 · boarded 09:30:00", view.cloudSummary)
+    }
+
+    @Test
+    fun exitTimeOnlyDifferencesAreVisible() {
+        val view = ConflictView.from(conflict(
+            json("timeOfSighting" to "08:00:00", "exitTime" to "08:15:32"),
+            json("timeOfSighting" to "08:00:00", "exitTime" to "08:30:00")
+        ))
+        assertEquals("boarded 08:00:00 · exited 08:15:32", view.localSummary)
+        assertEquals("boarded 08:00:00 · exited 08:30:00", view.cloudSummary)
+    }
+
+    @Test
+    fun overnightConfirmationIsVisibleEvenWithIdenticalClocks() {
+        val clocks = json("timeOfSighting" to "23:59:00", "exitTime" to "00:15:32")
+        val view = ConflictView.from(conflict(
+            JsonObject(clocks + ("exitNextDay" to JsonPrimitive(false))),
+            JsonObject(clocks + ("exitNextDay" to JsonPrimitive(true)))
+        ))
+        assertFalse(view.localSummary.contains("next day"))
+        assertTrue(view.cloudSummary.contains("next day"))
+    }
+
+    @Test
+    fun kindOnlyDifferencesAreVisible() {
+        val view = ConflictView.from(conflict(json("entryKind" to "ride"), json("entryKind" to "sighting")))
+        assertEquals("Ride", view.localSummary)
+        assertEquals("Sighting", view.cloudSummary)
     }
 
     @Test

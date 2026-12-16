@@ -6,7 +6,9 @@ class IosCloudContainer(
     deviceId: String,
     deviceName: String
 ) {
-    private val local = OfflineJournalStore(createIosDatabase())
+    private val database = createIosDatabase()
+    private val local = OfflineJournalStore(database)
+    val catalog = com.losmi.findmybus.transit.TransitCatalogRepository(database, baseUrl)
     private val cloud = CloudSyncRepository(
         PocketBaseApi(baseUrl.ifBlank { "https://not-configured.invalid" }),
         local,
@@ -15,5 +17,9 @@ class IosCloudContainer(
         "ios",
         deviceName
     )
+    init {
+        if (baseUrl.isNotBlank()) cloud.restoreCachedSession()
+    }
+
     val bridge = JournalSyncBridge(local, cloud)
 }

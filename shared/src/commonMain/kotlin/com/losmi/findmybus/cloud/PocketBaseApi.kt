@@ -7,6 +7,7 @@ import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.plugins.sse.serverSentEvents
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -18,38 +19,54 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 import kotlinx.coroutines.flow.collect
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 class PocketBaseException(val status: Int, override val message: String) : Exception(message)
+
+interface CloudApi {
+    suspend fun register(email: String, password: String, displayName: String = "", logDetail: String = "recommended"): CloudUser
+    suspend fun signIn(email: String, password: String): AuthResponse
+    suspend fun refresh(token: String): AuthResponse
+    suspend fun requestVerification(email: String)
+    suspend fun requestPasswordReset(email: String)
+    suspend fun sync(token: String, body: SyncRequest): SyncResponse
+    suspend fun publicSettings(token: String): JsonObject
+    suspend fun savePublicSettings(token: String, settings: PublicSettings): JsonObject
+    suspend fun history(token: String, journalId: String, page: Int = 1): HistoryResponse
+    suspend fun restore(token: String, versionId: String, deviceId: String)
+    suspend fun resolveConflict(token: String, conflictId: String, choice: String, deviceId: String)
+    suspend fun watchSyncEvents(token: String, onInvalidated: suspend () -> Unit)
+}
 
 class PocketBaseApi(
     baseUrl: String,
     private val http: HttpClient = defaultHttpClient()
-) {
+) : CloudApi {
     private val root = baseUrl.trimEnd('/')
 
-    suspend fun register(email: String, password: String, displayName: String = ""): CloudUser {
+    override suspend fun register(email: String, password: String, displayName: String, logDetail: String): CloudUser {
         val user = request<CloudUser> {
             http.post("$root/api/collections/users/records") {
                 contentType(ContentType.Application.Json)
-                setBody(RegisterRequest(email, password, password, displayName))
+                setBody(RegisterRequest(email, password, password, displayName, logDetail))
             }
         }
         requestVerification(email)
         return user
     }
 
-    suspend fun signIn(email: String, password: String): AuthResponse = request {
+    override suspend fun signIn(email: String, password: String): AuthResponse = request {
         http.post("$root/api/collections/users/auth-with-password") {
             contentType(ContentType.Application.Json)
             setBody(PasswordRequest(email, password))
         }
     }
 
-    suspend fun refresh(token: String): AuthResponse = request {
+    override suspend fun refresh(token: String): AuthResponse = request {
         http.post("$root/api/collections/users/auth-refresh") { authorized(token) }
     }
 
-    suspend fun requestVerification(email: String) {
+    override suspend fun requestVerification(email: String) {
         request<Unit> {
             http.post("$root/api/collections/users/request-verification") {
                 contentType(ContentType.Application.Json)
@@ -58,7 +75,7 @@ class PocketBaseApi(
         }
     }
 
-    suspend fun requestPasswordReset(email: String) {
+    override suspend fun requestPasswordReset(email: String) {
         request<Unit> {
             http.post("$root/api/collections/users/request-password-reset") {
                 contentType(ContentType.Application.Json)
@@ -67,7 +84,7 @@ class PocketBaseApi(
         }
     }
 
-    suspend fun sync(token: String, body: SyncRequest): SyncResponse = request {
+    override suspend fun sync(token: String, body: SyncRequest): SyncResponse = request {
         http.post("$root/api/findmybus/sync") {
             authorized(token)
             contentType(ContentType.Application.Json)
@@ -75,32 +92,44 @@ class PocketBaseApi(
         }
     }
 
-    suspend fun history(token: String, journalId: String, page: Int = 1): HistoryResponse = request {
+    override suspend fun publicSettings(token: String): JsonObject = request {
+        http.get("$root/api/findmybus/public/profile") { authorized(token) }
+    }
+
+    override suspend fun savePublicSettings(token: String, settings: PublicSettings): JsonObject = request {
+        http.patch("$root/api/findmybus/public/profile") {
+            authorized(token)
+            contentType(ContentType.Application.Json)
+            setBody(settings)
+        }
+    }
+
+    override suspend fun history(token: String, journalId: String, page: Int): HistoryResponse = request {
         http.get("$root/api/findmybus/history/$journalId?page=$page") { authorized(token) }
     }
 
-    suspend fun restore(token: String, versionId: String, deviceId: String) {
+    override suspend fun restore(token: String, versionId: String, deviceId: String) {
         request<Unit> {
             http.post("$root/api/findmybus/history/$versionId/restore") {
                 authorized(token)
                 contentType(ContentType.Application.Json)
-                setBody(DeviceRequest(deviceId))
+                setBody(DeviceRequest(deviceId, true))
             }
         }
     }
 
-    suspend fun resolveConflict(token: String, conflictId: String, choice: String, deviceId: String) {
+    override suspend fun resolveConflict(token: String, conflictId: String, choice: String, deviceId: String) {
         request<Unit> {
             http.post("$root/api/findmybus/conflicts/$conflictId/resolve") {
                 authorized(token)
                 contentType(ContentType.Application.Json)
-                setBody(ResolveRequest(choice, deviceId))
+                setBody(ResolveRequest(choice, deviceId, true))
             }
         }
     }
 
     /** Realtime is deliberately only an invalidation signal; callers still pull by cursor. */
-    suspend fun watchSyncEvents(token: String, onInvalidated: suspend () -> Unit) {
+    override suspend fun watchSyncEvents(token: String, onInvalidated: suspend () -> Unit) {
         http.serverSentEvents("$root/api/realtime") {
             incoming.collect { event ->
                 val data = event.data ?: return@collect
@@ -113,6 +142,8 @@ class PocketBaseApi(
                             setBody(RealtimeSubscriptions(clientId, listOf("sync_events/*")))
                         }
                     }
+                    // Pull after subscribing as events may have been missed while disconnected.
+                    onInvalidated()
                 } else if (event.event != null) {
                     onInvalidated()
                 }
@@ -145,10 +176,10 @@ class PocketBaseApi(
     }
 }
 
-@Serializable private data class RegisterRequest(val email: String, val password: String, val passwordConfirm: String, @SerialName("display_name") val displayName: String)
+@Serializable private data class RegisterRequest(val email: String, val password: String, val passwordConfirm: String, @SerialName("display_name") val displayName: String, val logDetail: String)
 @Serializable private data class PasswordRequest(val identity: String, val password: String)
 @Serializable private data class EmailRequest(val email: String)
-@Serializable private data class DeviceRequest(val deviceId: String)
-@Serializable private data class ResolveRequest(val choice: String, val deviceId: String)
+@Serializable private data class DeviceRequest(val deviceId: String, val supportsNetworks: Boolean)
+@Serializable private data class ResolveRequest(val choice: String, val deviceId: String, val supportsNetworks: Boolean)
 @Serializable private data class RealtimeConnect(val clientId: String)
 @Serializable private data class RealtimeSubscriptions(val clientId: String, val subscriptions: List<String>)

@@ -1,9 +1,12 @@
+import kotlin.Boolean;
+
 CREATE TABLE local_journal (
   namespace TEXT NOT NULL,
   id TEXT NOT NULL,
   name TEXT NOT NULL,
   revision INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT,
+  network_id TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (namespace, id)
 );
 
@@ -17,8 +20,21 @@ CREATE TABLE local_entry (
   bus_model TEXT NOT NULL,
   bus_size TEXT NOT NULL,
   date_of_sighting TEXT NOT NULL,
+  time_of_sighting TEXT NOT NULL DEFAULT '',
+  exit_time TEXT NOT NULL DEFAULT '',
+  boarding_station_json TEXT,
+  exit_station_json TEXT,
+  entry_kind TEXT NOT NULL DEFAULT 'unknown' CHECK (entry_kind IN ('ride', 'sighting', 'unknown')),
+  exit_next_day INTEGER AS Boolean NOT NULL DEFAULT 0 CHECK (exit_next_day IN (0, 1)),
   revision INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT,
+  network_id TEXT NOT NULL DEFAULT 'novi_sad',
+  mode TEXT NOT NULL DEFAULT 'bus',
+  operator_id TEXT NOT NULL DEFAULT '',
+  vehicle_id TEXT NOT NULL DEFAULT '',
+  route_id TEXT NOT NULL DEFAULT '',
+  service_number TEXT NOT NULL DEFAULT '',
+  is_open INTEGER AS Boolean NOT NULL DEFAULT 0 CHECK (is_open IN (0, 1)),
   PRIMARY KEY (namespace, id)
 );
 
@@ -29,6 +45,7 @@ CREATE TABLE local_settings (
   default_journal_id TEXT,
   line_options_json TEXT NOT NULL DEFAULT '[]',
   bus_models_json TEXT NOT NULL DEFAULT '[]',
+  network_preferences TEXT NOT NULL DEFAULT '',
   revision INTEGER NOT NULL DEFAULT 0
 );
 
@@ -71,8 +88,8 @@ selectJournalById:
 SELECT * FROM local_journal WHERE namespace = ? AND id = ?;
 
 upsertJournal:
-INSERT OR REPLACE INTO local_journal(namespace, id, name, revision, deleted_at)
-VALUES (?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO local_journal(namespace, id, name, revision, deleted_at, network_id)
+VALUES (?, ?, ?, ?, ?, ?);
 
 selectDeletedJournalIds:
 SELECT id FROM local_journal WHERE namespace = ? AND deleted_at IS NOT NULL;
@@ -84,17 +101,33 @@ deleteNamespaceJournals:
 DELETE FROM local_journal WHERE namespace = ?;
 
 selectEntries:
-SELECT * FROM local_entry WHERE namespace = ? AND deleted_at IS NULL ORDER BY date_of_sighting DESC, id;
+SELECT * FROM local_entry WHERE namespace = ? AND deleted_at IS NULL ORDER BY date_of_sighting DESC, time_of_sighting DESC,
+  CASE WHEN time_of_sighting = '' THEN rowid END DESC, id;
+
+hasClassifiedEntries:
+SELECT EXISTS (SELECT 1 FROM local_entry WHERE namespace = ? AND entry_kind != 'unknown');
+
+selectOpenEntryIds:
+SELECT id FROM local_entry WHERE namespace = ? AND is_open = 1 AND deleted_at IS NULL;
+
+selectOvernightEntryIds:
+SELECT id FROM local_entry WHERE namespace = ? AND exit_next_day = 1;
+
+hasStations:
+SELECT EXISTS (SELECT 1 FROM local_entry WHERE namespace = ? AND
+  (boarding_station_json IS NOT NULL OR exit_station_json IS NOT NULL));
 
 selectEntriesForJournal:
-SELECT * FROM local_entry WHERE namespace = ? AND journal_id = ? AND deleted_at IS NULL ORDER BY date_of_sighting DESC, id;
+SELECT * FROM local_entry WHERE namespace = ? AND journal_id = ? AND deleted_at IS NULL ORDER BY date_of_sighting DESC, time_of_sighting DESC,
+  CASE WHEN time_of_sighting = '' THEN rowid END DESC, id;
 
 selectEntryById:
 SELECT * FROM local_entry WHERE namespace = ? AND id = ?;
 
+-- Keep the insertion order of untimed logs when editing a collection.
 upsertEntry:
-INSERT OR REPLACE INTO local_entry(namespace, id, journal_id, garage_number, line_number, line_title, bus_model, bus_size, date_of_sighting, revision, deleted_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO local_entry(rowid, namespace, id, journal_id, garage_number, line_number, line_title, bus_model, bus_size, date_of_sighting, time_of_sighting, exit_time, boarding_station_json, exit_station_json, entry_kind, exit_next_day, revision, deleted_at, network_id, mode, operator_id, vehicle_id, route_id, service_number, is_open)
+VALUES ((SELECT rowid FROM local_entry WHERE namespace = :ns AND id = :entryId), :ns, :entryId, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectDeletedEntryIds:
 SELECT id FROM local_entry WHERE namespace = ? AND deleted_at IS NOT NULL;
@@ -109,14 +142,27 @@ selectSettings:
 SELECT * FROM local_settings WHERE namespace = ?;
 
 upsertSettings:
-INSERT OR REPLACE INTO local_settings(namespace, default_journal_id, line_options_json, bus_models_json, revision)
-VALUES (?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO local_settings(namespace, default_journal_id, line_options_json, bus_models_json, revision, network_preferences)
+VALUES (?, ?, ?, ?, ?, ?);
 
 deleteNamespaceSettings:
 DELETE FROM local_settings WHERE namespace = ?;
 
 selectPendingMutations:
 SELECT * FROM pending_mutation WHERE namespace = ? ORDER BY created_at LIMIT ?;
+
+selectPendingEntities:
+SELECT DISTINCT entity_type, entity_id FROM pending_mutation WHERE namespace = ?;
+
+deleteSyncedJournals:
+DELETE FROM local_journal WHERE namespace = :ns AND id NOT IN (
+  SELECT entity_id FROM pending_mutation WHERE namespace = :ns AND entity_type = 'journal'
+);
+
+deleteSyncedEntries:
+DELETE FROM local_entry WHERE namespace = :ns AND id NOT IN (
+  SELECT entity_id FROM pending_mutation WHERE namespace = :ns AND entity_type = 'entry'
+);
 
 insertPendingMutation:
 INSERT OR IGNORE INTO pending_mutation(mutation_id, namespace, entity_type, entity_id, operation, base_revision, payload_json, created_at)
@@ -153,3 +199,14 @@ VALUES (?, ?, ?, ?);
 
 deleteNamespaceMetadata:
 DELETE FROM sync_metadata WHERE namespace = ?;
+
+CREATE TABLE network_catalog_cache (
+  network_id TEXT NOT NULL PRIMARY KEY,
+  catalog_json TEXT NOT NULL
+);
+
+selectCatalog:
+SELECT catalog_json FROM network_catalog_cache WHERE network_id = ?;
+
+saveCatalog:
+INSERT OR REPLACE INTO network_catalog_cache(network_id, catalog_json) VALUES (?, ?);

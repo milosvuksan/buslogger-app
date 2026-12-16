@@ -1,0 +1,16 @@
+ALTER TABLE local_journal ADD COLUMN network_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_entry ADD COLUMN network_id TEXT NOT NULL DEFAULT 'novi_sad';
+ALTER TABLE local_entry ADD COLUMN mode TEXT NOT NULL DEFAULT 'bus';
+ALTER TABLE local_entry ADD COLUMN operator_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_entry ADD COLUMN vehicle_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_entry ADD COLUMN route_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_entry ADD COLUMN service_number TEXT NOT NULL DEFAULT '';
+ALTER TABLE local_settings ADD COLUMN network_preferences TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE network_catalog_cache (
+  network_id TEXT NOT NULL PRIMARY KEY,
+  catalog_json TEXT NOT NULL
+);
+INSERT INTO network_catalog_cache(network_id, catalog_json)
+SELECT 'novi_sad', catalog_json FROM transit_catalog_cache;
+DROP TABLE transit_catalog_cache;

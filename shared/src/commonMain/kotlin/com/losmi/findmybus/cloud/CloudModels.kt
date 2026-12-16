@@ -1,7 +1,10 @@
 package com.losmi.findmybus.cloud
 
+import com.losmi.findmybus.model.Fleet
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -16,6 +19,41 @@ data class CloudUser(
 
 @Serializable
 data class AuthResponse(val token: String, val record: CloudUser)
+
+/** Public sharing is an explicit online choice, independent of the cities shown locally. */
+@Serializable
+data class PublicSettings(
+    val username: String,
+    val displayName: String,
+    val bio: String,
+    val isPublic: Boolean,
+    val publicNetworks: List<String>
+) {
+    init {
+        require(publicNetworks.all { it == "novi_sad" || it == "belgrade" }) {
+            "Update the app to manage all shared cities."
+        }
+    }
+
+    internal fun validated(): PublicSettings {
+        val name = username.trim().lowercase()
+        require(!isPublic || name.isNotEmpty()) { "Pick a username before making your profile public." }
+        require(name.isEmpty() || name.matches(Regex("[a-z0-9_-]{3,30}"))) {
+            "Use 3–30 letters, numbers, underscores or dashes for your username."
+        }
+        require(!isPublic || publicNetworks.isNotEmpty()) { "Choose a city to share or turn off public statistics." }
+        return copy(username = name, publicNetworks = publicNetworks.distinct())
+    }
+
+    companion object {
+        private val format = Json { ignoreUnknownKeys = true }
+
+        internal fun decode(body: JsonObject): PublicSettings {
+            check(body["publicNetworks"] is JsonArray) { "Update the server to use city sharing." }
+            return format.decodeFromJsonElement(serializer(), body)
+        }
+    }
+}
 
 @Serializable
 data class PocketBaseErrorBody(
@@ -40,7 +78,9 @@ data class SyncRequest(
     val platform: String,
     val deviceName: String = "",
     val cursor: Long = 0,
-    val mutations: List<SyncMutation> = emptyList()
+    val mutations: List<SyncMutation> = emptyList(),
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault val supportsNetworks: Boolean = true
 )
 
 @Serializable
@@ -65,10 +105,16 @@ data class MutationResult(
 @Serializable
 data class SyncResponse(
     val cursor: Long,
+    val supportsStationSelections: Boolean = false,
+    val supportsEntryKind: Boolean = false,
+    val supportsExitNextDay: Boolean = false,
     val hasMore: Boolean = false,
     val fullResync: Boolean = false,
-    val changes: List<SyncChange> = emptyList(),
-    val results: List<MutationResult> = emptyList()
+    // A missing snapshot must never deserialize as an instruction to clear local rides.
+    val changes: List<SyncChange>,
+    val results: List<MutationResult> = emptyList(),
+    val supportsNetworks: Boolean = false,
+    val supportsOpenLogs: Boolean = false
 )
 
 @Serializable
@@ -120,12 +166,27 @@ data class ConflictView(
             val cloudMissing = cloud.isEmpty()
             val cloudDeleted = cloud.text("deletedAt").isNotBlank()
             val source = if (cloudMissing) local else cloud
+            val entryLabel = when (source.text("entryKind")) {
+                "sighting" -> "Sighting"
+                "ride" -> "Ride"
+                else -> "Entry"
+            }
+            val vehicle = if (source.text("networkId") == "belgrade")
+                "Belgrade · " + Fleet.modeLabel(source.text("mode").ifBlank { "bus" }) else "bus"
             val title = when (conflict.entityType) {
-                "entry" -> "Ride · bus ${source.text("garageNumber").ifBlank { local.text("garageNumber").ifBlank { "?" } }}"
+                "entry" -> {
+                    val number = source.text("garageNumber")
+                    val line = source.text("lineNumber").ifBlank { local.text("lineNumber") }
+                    when {
+                        number.isNotBlank() -> "$entryLabel · $vehicle $number"
+                        line.isNotBlank() -> "$entryLabel · Line $line"
+                        else -> "$entryLabel · $vehicle"
+                    }
+                }
                 "journal" -> "Collection · ${source.text("name").ifBlank { local.text("name").ifBlank { "Untitled" } }}"
                 else -> "Settings"
             }
-            val noun = when (conflict.entityType) { "entry" -> "ride"; "journal" -> "collection"; else -> "settings" }
+            val noun = when (conflict.entityType) { "entry" -> entryLabel.lowercase(); "journal" -> "collection"; else -> "settings" }
             val detail = when {
                 localDeleted && cloudDeleted -> "This $noun was deleted on this device and in the cloud."
                 localDeleted -> "You deleted this $noun here, but it was changed on another device."
@@ -149,13 +210,50 @@ data class ConflictView(
         private fun summarize(type: String, payload: JsonObject, deleted: Boolean): String = when {
             deleted -> "deleted"
             type == "entry" -> listOf(
+                when (payload.text("networkId")) {
+                    "belgrade" -> "Belgrade · " + Fleet.modeLabel(payload.text("mode").ifBlank { "bus" })
+                    "novi_sad" -> "Novi Sad"
+                    else -> null
+                },
+                payload.text("operatorId").takeIf { it.isNotBlank() },
+                payload.text("garageNumber").takeIf { it.isNotBlank() && payload.text("networkId").isNotBlank() },
+                payload.text("serviceNumber").takeIf { it.isNotBlank() }?.let { "service $it" },
+                when (payload.text("entryKind")) {
+                    "ride" -> "Ride"
+                    "sighting" -> "Sighting"
+                    "unknown" -> "Unclassified"
+                    else -> null
+                },
                 payload.text("lineNumber").takeIf { it.isNotBlank() }?.let { "line $it" },
                 payload.text("busModel").takeIf { it.isNotBlank() },
                 payload.text("busSize").takeIf { it.isNotBlank() },
-                payload.text("dateOfSighting").takeIf { it.isNotBlank() }
+                payload.text("dateOfSighting").takeIf { it.isNotBlank() },
+                payload.text("timeOfSighting").takeIf { it.isNotBlank() }?.let { "boarded $it" },
+                payload.text("exitTime").takeIf { it.isNotBlank() }?.let { "exited $it" },
+                if (payload["isOpen"] == JsonPrimitive(true)) "Open log" else null,
+                if (payload["exitNextDay"] == JsonPrimitive(true)) "next day" else null,
+                stationSummary(payload, "boardingStation", "boarded at"),
+                stationSummary(payload, "exitStation", "exited at")
             ).filterNotNull().joinToString(" · ").ifBlank { "no details" }
-            type == "journal" -> payload.text("name").ifBlank { "Untitled" }
-            else -> "default collection, lines and models"
+            type == "journal" -> payload.text("name").ifBlank { "Untitled" } + when (payload.text("networkId")) {
+                "belgrade" -> " · Belgrade"
+                "novi_sad" -> " · Novi Sad"
+                else -> ""
+            }
+            else -> {
+                val detail = runCatching {
+                    (Json.parseToJsonElement(payload.text("networkPreferences")) as JsonObject).text("logDetail")
+                }.getOrNull()
+                val label = if (detail in listOf("minimum", "detailed")) detail else "recommended"
+                "Log details · $label · networks, default collection, lines and models"
+            }
+        }
+
+        private fun stationSummary(payload: JsonObject, key: String, label: String): String? {
+            if (!payload.containsKey(key)) return null
+            val station = payload[key] as? JsonObject ?: return "$label unknown"
+            return "$label ${station.text("nameSnapshot")} [${station.text("stationId")}]" +
+                ((station["sequence"] as? JsonPrimitive)?.content?.let { " · ${station.text("routeVariantId")} · stop ${it.toIntOrNull()?.plus(1) ?: it}" } ?: "")
         }
 
         private fun JsonObject.text(key: String): String =
