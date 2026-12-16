@@ -23,7 +23,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         applicationId = "com.losmi.findmybus"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
+        versionCode = 2
         versionName = "3.0.0"
 
         buildConfigField("String", "POCKETBASE_URL", "\"${pocketBaseUrl.replace("\"", "\\\"")}\"")
