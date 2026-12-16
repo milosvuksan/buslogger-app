@@ -1,6 +1,7 @@
 package com.losmi.findmybus.ui.screens
 
 import android.widget.Toast
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,9 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.preference.PreferenceManager
+import com.losmi.findmybus.model.Journal
+import com.losmi.findmybus.cloud.AppCloudServices
 import com.losmi.findmybus.BuildConfig
-import com.losmi.findmybus.data.PreferencesRepository
+import com.losmi.findmybus.data.*
 import com.losmi.findmybus.model.LineOption
 import com.losmi.findmybus.ui.components.Hairline
 import com.losmi.findmybus.ui.components.Panel
@@ -39,28 +41,67 @@ import com.losmi.findmybus.ui.theme.Tokens
 import com.losmi.findmybus.ui.theme.monoStyle
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    journals: List<Journal>,
+    snackbar: SnackbarHostState,
+    defaultJournalId: String?,
+    onDataChanged: () -> Unit
+) {
     val context = LocalContext.current
     val repo = remember { PreferencesRepository(context) }
-
-    val journals = remember { mutableStateOf(repo.loadJournals()) }
-    val sharedPreferences = remember { PreferenceManager.getDefaultSharedPreferences(context) }
-    var defaultJournalId by remember { mutableStateOf(sharedPreferences.getString("default_journal_id", null)) }
-
-    if (defaultJournalId == null && journals.value.isNotEmpty()) {
-        defaultJournalId = journals.value.first().id
-        repo.setDefaultJournalId(journals.value.first().id)
+    val auth by AppCloudServices.cloud.authState.collectAsState()
+    val status by AppCloudServices.cloud.syncStatus.collectAsState()
+    val networks = LocalNetworks.current
+    var city by remember(networks.enabled) { mutableStateOf(networks.defaultNetwork) }
+    val lineOptions = remember(auth, status, city, networks) { mutableStateOf(if (city == NS) repo.loadLineOptions() else networks.lines) }
+    val scope = rememberCoroutineScope()
+    var modelRevision by remember { mutableIntStateOf(0) }
+    val busModels = remember(auth, status, city, networks, modelRevision) { mutableStateOf(if (city == NS) repo.loadBusModels() else networks.models) }
+    fun update(next: NetworkPreferences) {
+        repo.saveNetworks(next)
+        onDataChanged()
     }
-
-    val lineOptions = remember { mutableStateOf(repo.loadLineOptions()) }
-    val busModels = remember { mutableStateOf(repo.loadBusModels()) }
+    fun saveModels(next: List<String>) {
+        if (city == BG) update(networks.copy(models = next)) else repo.saveBusModels(next)
+        busModels.value = next
+    }
+    fun removeModel(name: String) {
+        val account = AppCloudServices.cloud.activeNamespace
+        val prefs = repo.networkPreferences()
+        val latest = if (city == BG) prefs.models else repo.loadBusModels()
+        val index = latest.indexOf(name)
+        if (index < 0) return
+        val removed = ModelRemoval(account, city, name, index)
+        val remaining = latest.filterNot { it == name }
+        if (city == BG) update(prefs.copy(models = remaining)) else repo.saveBusModels(remaining)
+        modelRevision++
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                "Removed $name · " + cityName(removed.city), actionLabel = "Undo", duration = SnackbarDuration.Long
+            )
+            if (result != SnackbarResult.ActionPerformed || account != AppCloudServices.cloud.activeNamespace) return@launch
+            val current = repo.networkPreferences()
+            val models = if (removed.city == BG) current.models else repo.loadBusModels()
+            val restored = removed.restore(AppCloudServices.cloud.activeNamespace, removed.city, models)
+            if (restored == models) return@launch
+            if (removed.city == BG) update(current.copy(models = restored)) else repo.saveBusModels(restored)
+            modelRevision++
+        }
+    }
+    fun saveLines(next: List<LineOption>) {
+        if (city == BG) update(networks.copy(lines = next)) else repo.saveLineOptions(next)
+        lineOptions.value = next
+    }
     val defaultLineOptions = remember { mutableStateOf(repo.loadDefaultLineOptions()) }
     val defaultBusModels = remember { mutableStateOf(repo.loadDefaultBusModels()) }
 
     val customLines = lineOptions.value.filter { line ->
-        defaultLineOptions.value.none { it.number == line.number && it.title == line.title }
+        city == BG || defaultLineOptions.value.none { it.number == line.number && it.title == line.title }
     }
-    val customModels = busModels.value.filter { model -> !defaultBusModels.value.contains(model) }
+    val fleet = LocalFleet.current.catalogs[city]
+    val customModels = busModels.value.filter { model -> city == BG || !defaultBusModels.value.contains(model) }
 
     var newLineNumber by remember { mutableStateOf("") }
     var newLineTitle by remember { mutableStateOf("") }
@@ -80,36 +121,22 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         ScreenHeader(title = "Settings")
         Spacer(modifier = Modifier.height(10.dp))
 
+        LogDetailSelector(networks.logDetail) { level ->
+            if (level != networks.logDetail) update(repo.networkPreferences().copy(logDetail = level))
+        }
+        Spacer(Modifier.height(10.dp))
+        NetworkSettings(journals, repo, ::update)
+        Spacer(Modifier.height(10.dp))
         SectionLabel("Cloud sync")
         CloudSyncSettings(
             selectedJournalId = defaultJournalId,
-            onDataChanged = {
-                journals.value = repo.loadJournals()
-                defaultJournalId = repo.getDefaultJournalId()
-            }
+            onDataChanged = onDataChanged
         )
 
-        if (journals.value.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            SectionLabel("Default collection")
-            Text(
-                "New rides go here unless you pick another collection.",
-                color = Tokens.TextMuted,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(bottom = 10.dp)
-            )
+        if (networks.enabled.size > 1) {
+            SectionLabel("Customize by city")
             PillRow {
-                journals.value.forEach { journal ->
-                    Pill(
-                        journal.name,
-                        selected = journal.id == defaultJournalId,
-                        onClick = {
-                            defaultJournalId = journal.id
-                            repo.setDefaultJournalId(journal.id)
-                        },
-                        count = journal.entries.size
-                    )
-                }
+                networks.enabled.forEach { id -> Pill(cityName(id), city == id, { city = id }) }
             }
         }
 
@@ -126,8 +153,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         showDivider = index < customLines.lastIndex,
                         onDelete = {
                             val updated = lineOptions.value.filter { it.number != line.number || it.title != line.title }
-                            repo.saveLineOptions(updated)
-                            lineOptions.value = updated
+                            saveLines(updated)
                         }
                     )
                 }
@@ -135,21 +161,17 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        SectionLabel("Custom models", action = "Add", onAction = { showAddModelDialog = true })
+        SectionLabel("Personal models", action = "Add", onAction = { showAddModelDialog = true })
         Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
             if (customModels.isEmpty()) {
-                EmptyRow("No custom models — add one if a bus type is missing.")
+                EmptyRow("Add a model missing from the catalog. It will appear in your own picker for this city.")
             } else {
                 customModels.forEachIndexed { index, model ->
                     PresetRow(
                         leading = null,
                         label = model,
                         showDivider = index < customModels.lastIndex,
-                        onDelete = {
-                            val updated = busModels.value.filter { it != model }
-                            repo.saveBusModels(updated)
-                            busModels.value = updated
-                        }
+                        onDelete = { removeModel(model) }
                     )
                 }
             }
@@ -184,7 +206,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = newLineNumber,
-                        onValueChange = { newLineNumber = it },
+                        onValueChange = { newLineNumber = it.take(50) },
                         label = { Text("Line number") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -192,7 +214,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                     )
                     OutlinedTextField(
                         value = newLineTitle,
-                        onValueChange = { newLineTitle = it },
+                        onValueChange = { newLineTitle = it.take(300) },
                         label = { Text("Line name") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
@@ -213,8 +235,7 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         return@TextButton
                     }
                     val updated = lineOptions.value + LineOption(num, title)
-                    repo.saveLineOptions(updated)
-                    lineOptions.value = updated
+                    saveLines(updated)
                     newLineNumber = ""
                     newLineTitle = ""
                     showAddLineDialog = false
@@ -230,11 +251,11 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
     if (showAddModelDialog) {
         AlertDialog(
             onDismissRequest = { showAddModelDialog = false; newBusModel = "" },
-            title = { Text("Add model") },
+            title = { Text("Add model for " + cityName(city)) },
             text = {
                 OutlinedTextField(
                     value = newBusModel,
-                    onValueChange = { newBusModel = it },
+                    onValueChange = { newBusModel = it.take(200) },
                     label = { Text("Model name") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -248,16 +269,16 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         Toast.makeText(context, "Model name is required", Toast.LENGTH_SHORT).show()
                         return@TextButton
                     }
-                    if (busModels.value.any { it.equals(model, ignoreCase = true) }) {
-                        Toast.makeText(context, "This bus model already exists", Toast.LENGTH_SHORT).show()
+                    if (busModels.value.any { it.equals(model, ignoreCase = true) } ||
+                        fleet?.models?.any { it.name.equals(model, ignoreCase = true) } == true) {
+                        Toast.makeText(context, "This model already exists", Toast.LENGTH_SHORT).show()
                         return@TextButton
                     }
                     val updated = busModels.value + model
-                    repo.saveBusModels(updated)
-                    busModels.value = updated
+                    saveModels(updated)
                     newBusModel = ""
                     showAddModelDialog = false
-                    Toast.makeText(context, "Bus model added", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Model added", Toast.LENGTH_SHORT).show()
                 }) { Text("Add") }
             },
             dismissButton = {

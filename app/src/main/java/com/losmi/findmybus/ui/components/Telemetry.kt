@@ -4,7 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -40,6 +43,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,8 +73,9 @@ fun ScreenHeader(
             Text(
                 title,
                 color = Color.White,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
-                modifier = Modifier.weight(1f)
+                style = (if (LocalDensity.current.fontScale >= 1.5f) MaterialTheme.typography.titleLarge
+                    else MaterialTheme.typography.headlineMedium).copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
+                modifier = Modifier.weight(1f).semantics { heading() }
             )
             trailing?.invoke()
         }
@@ -89,7 +96,7 @@ fun ScreenHeader(
 
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = Tokens.Eyebrow) {
-    Text(text.uppercase(), color = color, style = EyebrowStyle, modifier = modifier, maxLines = 1)
+    Text(text.uppercase(), color = color, style = EyebrowStyle, modifier = modifier)
 }
 
 /** Section label with an optional trailing action, e.g. `RECENT RIDES ........ VIEW ALL →`. */
@@ -101,7 +108,7 @@ fun SectionLabel(title: String, action: String? = null, onAction: (() -> Unit)? 
             .padding(top = 8.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Eyebrow(title, color = Tokens.TextMuted)
+        Eyebrow(title, color = Tokens.TextMuted, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
         Spacer(Modifier.width(10.dp))
         Box(
             Modifier
@@ -117,7 +124,9 @@ fun SectionLabel(title: String, action: String? = null, onAction: (() -> Unit)? 
                 style = EyebrowStyle,
                 modifier = Modifier
                     .clip(ControlShape)
-                    .clickable { onAction() }
+                    .clickable(role = Role.Button) { onAction() }
+                    .heightIn(min = 48.dp)
+                    .wrapContentHeight()
                     .padding(horizontal = 4.dp, vertical = 6.dp)
             )
         }
@@ -138,7 +147,7 @@ fun Panel(
             .clip(PanelShape)
             .background(Brush.linearGradient(listOf(Tokens.Surface, Tokens.SurfaceAlt)))
             .border(1.dp, if (highlighted) Tokens.Primary.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.08f), PanelShape)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button) { onClick() } else Modifier)
             .padding(contentPadding),
         content = content
     )
@@ -420,15 +429,16 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             .clip(CircleShape)
             .background(if (selected) Tokens.Primary.copy(alpha = 0.16f) else Tokens.Surface)
             .border(1.dp, if (selected) Tokens.Primary.copy(alpha = 0.7f) else Tokens.Border, CircleShape)
-            .clickable { onClick() }
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
+            .heightIn(min = 48.dp)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text,
             color = if (selected) Color.White else Tokens.TextSoft,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
         )
         if (count != null) {
             Spacer(Modifier.width(6.dp))
@@ -437,13 +447,13 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PillRow(content: @Composable () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) { content() }
 }
 
@@ -454,7 +464,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (enabled) Tokens.PrimaryGradient else Brush.linearGradient(listOf(Tokens.Border, Tokens.Border)))
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -478,10 +488,10 @@ fun GhostButton(
 ) {
     Row(
         modifier = modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .border(1.dp, if (enabled) color.copy(alpha = 0.6f) else Tokens.Border, RoundedCornerShape(10.dp))
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -501,11 +511,11 @@ fun IconSquare(icon: ImageVector, contentDescription: String, onClick: () -> Uni
     Box {
         Box(
             Modifier
-                .size(42.dp)
+                .size(48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (filled) Tokens.PrimaryGradient else Brush.linearGradient(listOf(Tokens.Surface, Tokens.Surface)))
                 .border(1.dp, if (filled) Color.Transparent else Tokens.Border, RoundedCornerShape(10.dp))
-                .clickable { onClick() },
+                .clickable(role = Role.Button) { onClick() },
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = contentDescription, tint = if (filled) Color.White else Tokens.TextSoft, modifier = Modifier.size(20.dp))

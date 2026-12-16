@@ -6,8 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val TelemetryColorScheme = darkColorScheme(
-    primary = Tokens.Primary,
-    onPrimary = Color.White,
+    primary = Tokens.Eyebrow,
+    onPrimary = Tokens.Bg,
     primaryContainer = Tokens.Primary.copy(alpha = 0.18f),
     onPrimaryContainer = Tokens.Eyebrow,
     secondary = Tokens.Accent,

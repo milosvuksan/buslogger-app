@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -16,8 +18,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.losmi.findmybus.cloud.OfflineJournalStore
+import com.losmi.findmybus.data.PreferencesRepository
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +44,10 @@ import com.losmi.findmybus.cloud.AuthState
 import com.losmi.findmybus.cloud.ConflictView
 import com.losmi.findmybus.cloud.JournalVersion
 import com.losmi.findmybus.cloud.SyncStatus
+import com.losmi.findmybus.cloud.PublicSettings
+import com.losmi.findmybus.data.cities
+import com.losmi.findmybus.data.cityName
+import kotlinx.coroutines.CancellationException
 import com.losmi.findmybus.ui.components.Eyebrow
 import com.losmi.findmybus.ui.components.Hairline
 import com.losmi.findmybus.ui.components.Panel
@@ -56,15 +68,31 @@ fun CloudSyncSettings(
     val status by cloud.syncStatus.collectAsState()
     val scope = rememberCoroutineScope()
     var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var password by remember(auth) { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showRegister by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf<List<JournalVersion>>(emptyList()) }
-    var showHistory by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val guestDetail = LocalNetworks.current.logDetail
+    var registerDetail by remember(showRegister, guestDetail) { mutableStateOf(guestDetail) }
+    var confirmSignOut by remember(auth) { mutableStateOf(false) }
+    var history by remember(auth) { mutableStateOf<List<JournalVersion>>(emptyList()) }
+    var showHistory by remember(auth) { mutableStateOf(false) }
     var conflictRefresh by remember { mutableStateOf(0) }
     val conflicts = remember(auth, status, conflictRefresh) { cloud.conflictViews() }
+
+    fun signOut() {
+        confirmSignOut = false
+        AppCloudServices.stopRealtime()
+        cloud.signOut()
+        email = ""
+        password = ""
+        displayName = ""
+        message = null
+        history = emptyList()
+        onDataChanged()
+    }
 
     fun resolve(conflict: ConflictView, choice: String) {
         busy = true
@@ -110,15 +138,24 @@ fun CloudSyncSettings(
                         password, { password = it }, label = { Text("Password") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), colors = telemetryFieldColors(), modifier = Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PrimaryButton(if (showRegister) "Create account" else "Sign in", enabled = !busy && email.isNotBlank() && password.length >= 8, onClick = {
+                    if (showRegister) LogDetailSelector(registerDetail, enabled = !busy) { registerDetail = it }
+                    Column(Modifier.fillMaxWidth()) {
+                        PrimaryButton(if (showRegister) "Create account" else "Sign in", modifier = Modifier.fillMaxWidth(), enabled = !busy && email.isNotBlank() && password.length >= 8, onClick = {
                             busy = true
                             scope.launch {
                                 runCatching {
                                     if (showRegister) {
-                                        cloud.register(email.trim(), password, displayName.trim())
-                                        message = "Account created. Check your email, verify it, then sign in."
+                                        val choice = registerDetail
+                                        cloud.register(email.trim(), password, displayName.trim(), choice)
                                         showRegister = false
+                                        message = "Account created. Check your email, verify it, then sign in."
+                                        if (cloud.activeNamespace == OfflineJournalStore.GUEST_NAMESPACE && choice != guestDetail) {
+                                            runCatching {
+                                                val repo = PreferencesRepository(context)
+                                                repo.saveNetworks(repo.networkPreferences().copy(logDetail = choice))
+                                                onDataChanged()
+                                            }.onFailure { message += " Couldn’t update the guest setting on this device." }
+                                        }
                                     } else {
                                         cloud.signIn(email.trim(), password)
                                         AppCloudServices.startRealtime()
@@ -127,7 +164,7 @@ fun CloudSyncSettings(
                                 }.onFailure { message = it.message }.also { busy = false }
                             }
                         })
-                        TextButton(onClick = { showRegister = !showRegister }) { Text(if (showRegister) "Use sign in" else "Create account") }
+                        TextButton(enabled = !busy, onClick = { showRegister = !showRegister }) { Text(if (showRegister) "Use sign in" else "Create account") }
                     }
                     TextButton(onClick = {
                         if (email.isBlank()) message = "Enter your email first" else scope.launch {
@@ -148,8 +185,9 @@ fun CloudSyncSettings(
                         } }) { Text("Resend verification") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PrimaryButton("Sync now", icon = TelemetryIcons.Sync, enabled = !busy && state.user.verified, onClick = {
+                        PrimaryButton(if (state.user.verified) "Sync now" else "Check verification", icon = TelemetryIcons.Sync, enabled = !busy, onClick = {
                             busy = true
+                            message = null
                             scope.launch {
                                 runCatching { cloud.sync() }
                                     .onSuccess { conflictRefresh++; onDataChanged() }
@@ -157,13 +195,11 @@ fun CloudSyncSettings(
                                 busy = false
                             }
                         })
-                        TextButton(onClick = {
-                            AppCloudServices.stopRealtime()
-                            cloud.signOut()
-                            onDataChanged()
+                        TextButton(enabled = !busy, onClick = {
+                            if (cloud.hasPendingChanges()) confirmSignOut = true else signOut()
                         }) { Text("Sign out") }
                     }
-                    if (selectedJournalId != null) {
+                    if (state.user.verified && selectedJournalId != null) {
                         TextButton(onClick = {
                             busy = true
                             scope.launch {
@@ -173,6 +209,9 @@ fun CloudSyncSettings(
                                 busy = false
                             }
                         }) { Text("Version history") }
+                    }
+                    if (state.user.verified) key(state.user.id) {
+                        PublicSharing()
                     }
                     if (conflicts.isNotEmpty()) {
                         Eyebrow("Conflicts · ${conflicts.size}", color = Tokens.Warning)
@@ -212,6 +251,16 @@ fun CloudSyncSettings(
         }
     }
 
+    if (confirmSignOut) AlertDialog(
+        onDismissRequest = { confirmSignOut = false },
+        title = { Text("Discard unsynced changes?") },
+        text = { Text("Signing out removes this account’s data from this device. To keep your changes, cancel and sync first.") },
+        confirmButton = {
+            TextButton(onClick = ::signOut) { Text("Discard and sign out", color = Tokens.Danger) }
+        },
+        dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } }
+    )
+
     if (showHistory) AlertDialog(
         onDismissRequest = { showHistory = false },
         title = { Text("Version history") },
@@ -236,6 +285,94 @@ fun CloudSyncSettings(
         },
         confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Close") } }
     )
+}
+
+@Composable
+private fun PublicSharing() {
+    val cloud = AppCloudServices.cloud
+    val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf<PublicSettings?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf(false) }
+
+    LaunchedEffect(loading) {
+        if (!loading) return@LaunchedEffect
+        error = null
+        try {
+            profile = cloud.publicSettings()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "Could not load sharing settings."
+        } finally {
+            loading = false
+        }
+    }
+
+    fun update(value: PublicSettings) {
+        profile = value
+        saved = false
+        error = null
+    }
+
+    Hairline()
+    Eyebrow("Public statistics")
+    Text(
+        "Share totals, recent logs and leaderboard rankings on the web. Hiding a city in this app does not change its public visibility.",
+        color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall
+    )
+    if (loading || saving) LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Tokens.Primary)
+    val current = profile
+    if (current != null) {
+        OutlinedTextField(
+            current.username, { update(current.copy(username = it.lowercase())) },
+            label = { Text("Public username") }, singleLine = true, enabled = !saving,
+            colors = telemetryFieldColors(), modifier = Modifier.fillMaxWidth()
+        )
+        SharingRow("Public profile", current.isPublic, !saving) { update(current.copy(isPublic = it)) }
+        if (current.isPublic) {
+            for (city in cities) {
+                val shared = current.publicNetworks
+                SharingRow("Share " + cityName(city), city in shared, !saving) { checked ->
+                    update(current.copy(publicNetworks = if (checked) shared + city else shared - city))
+                }
+            }
+        }
+        PrimaryButton("Save sharing settings", enabled = !saving, onClick = {
+            saving = true
+            saved = false
+            error = null
+            scope.launch {
+                try {
+                    profile = cloud.savePublicSettings(current)
+                    saved = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = e.message ?: "Could not save sharing settings."
+                } finally {
+                    saving = false
+                }
+            }
+        })
+        if (saved) Text(if (current.isPublic) "Public statistics updated." else "Your profile is private.",
+            color = Tokens.Success, style = MaterialTheme.typography.bodySmall)
+    }
+    error?.let {
+        Text(it, color = Tokens.Warning, style = MaterialTheme.typography.bodySmall)
+        if (current == null) TextButton(onClick = { loading = true }) { Text("Retry") }
+    }
+}
+
+@Composable
+private fun SharingRow(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, enabled, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Tokens.Text, modifier = Modifier.weight(1f))
+        Switch(checked, onCheckedChange = null, enabled = enabled)
+    }
 }
 
 private fun statusColor(status: SyncStatus) = when (status) {

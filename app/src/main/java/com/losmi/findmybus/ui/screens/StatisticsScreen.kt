@@ -1,7 +1,15 @@
 package com.losmi.findmybus.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.losmi.findmybus.util.TravelInsights
+import com.losmi.findmybus.util.TravelSummary
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,10 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.losmi.findmybus.data.PreferencesRepository
+import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.InsightPoint
 import com.losmi.findmybus.model.InsightsSummary
 import com.losmi.findmybus.ui.components.ColumnChart
@@ -32,12 +39,8 @@ import com.losmi.findmybus.ui.components.Eyebrow
 import com.losmi.findmybus.ui.components.KeyValueRow
 import com.losmi.findmybus.ui.components.MetricTile
 import com.losmi.findmybus.ui.components.Panel
-import com.losmi.findmybus.ui.components.Pill
-import com.losmi.findmybus.ui.components.PillRow
 import com.losmi.findmybus.ui.components.ScreenHeader
 import com.losmi.findmybus.ui.components.SectionLabel
-import com.losmi.findmybus.ui.components.Segment
-import com.losmi.findmybus.ui.components.SegmentedBar
 import com.losmi.findmybus.ui.components.ShareRow
 import com.losmi.findmybus.ui.components.Tag
 import com.losmi.findmybus.ui.components.TelemetryIcons
@@ -46,11 +49,8 @@ import com.losmi.findmybus.ui.theme.monoStyle
 import com.losmi.findmybus.util.buildInsightsSummary
 
 @Composable
-fun StatisticsScreen(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val repo = remember { PreferencesRepository(context) }
-    val journals = remember { repo.loadJournals() }
-    var scopeId by remember { mutableStateOf<String?>(null) }
+fun StatisticsScreen(modifier: Modifier = Modifier, journals: List<Journal>) {
+    var scopeId by remember(journals.map { it.id }) { mutableStateOf<String?>(null) }
 
     val entries = remember(journals, scopeId) {
         if (scopeId == null) journals.flatMap { it.entries } else journals.firstOrNull { it.id == scopeId }?.entries.orEmpty()
@@ -65,15 +65,11 @@ fun StatisticsScreen(modifier: Modifier = Modifier) {
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
         ScreenHeader(title = "Stats")
+        NetworkBar()
         Spacer(Modifier.height(16.dp))
 
         if (journals.size > 1) {
-            PillRow {
-                Pill("All", selected = scopeId == null, onClick = { scopeId = null }, count = journals.sumOf { it.entries.size })
-                journals.forEach { journal ->
-                    Pill(journal.name, selected = scopeId == journal.id, onClick = { scopeId = journal.id }, count = journal.entries.size)
-                }
-            }
+            CollectionChoice(journals, scopeId, includeAll = true) { scopeId = it.ifBlank { null } }
             Spacer(Modifier.height(16.dp))
         }
 
@@ -81,52 +77,56 @@ fun StatisticsScreen(modifier: Modifier = Modifier) {
             journals.isEmpty() -> EmptyState(
                 TelemetryIcons.Stats,
                 "No data yet",
-                "Log a few rides and this page turns them into stats about the buses and lines you pick."
+                "Log a ride or sighting to see your stats."
             )
             entries.isEmpty() -> EmptyState(
                 TelemetryIcons.Stats,
-                "No rides in this collection",
-                "Pick another collection or log a ride to see its breakdown."
+                "No entries in this collection",
+                "Pick another collection or log an entry to see its breakdown."
             )
-            else -> StatsContent(summary)
+            else -> StatsContent(summary, remember(journals, scopeId) { TravelInsights.summarize(journals, scopeId) })
         }
         Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun StatsContent(summary: InsightsSummary) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MetricTile("Rides", summary.totalLogs.toString(), Modifier.weight(1f), caption = "logged")
-        MetricTile("Buses", summary.uniqueBuses.toString(), Modifier.weight(1f), caption = "distinct garage no.")
+private fun StatsContent(summary: InsightsSummary, travel: TravelSummary) {
+    RideTimeStats(travel)
+    SectionLabel("All logbook entries")
+    AdaptiveChoices { item ->
+        MetricTile("Entries", summary.totalLogs.toString(), item, caption = "logged")
+        MetricTile("Vehicles", summary.uniqueBuses.toString(), item, caption = "numbered only")
     }
     Spacer(Modifier.height(10.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    AdaptiveChoices { item ->
         MetricTile(
             "Repeat rate",
             "${summary.repeatRatePercent}%",
-            Modifier.weight(1f),
+            item,
             progress = summary.repeatRatePercent / 100f
         )
         MetricTile(
-            "Streak",
+            "Latest streak",
             "${summary.currentStreak}d",
-            Modifier.weight(1f),
+            item,
             caption = "consecutive days",
             valueColor = if (summary.currentStreak > 1) Tokens.Accent else Color.White
         )
     }
 
+    PrivateTravelStats(travel)
+
     if (summary.topLines.isNotEmpty()) {
         SectionLabel("Line choices")
         Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Eyebrow("Most ridden", color = Tokens.TextMuted)
+            AdaptiveChoices { item ->
+                Column(item) {
+                    Eyebrow("Most logged", color = Tokens.TextMuted)
                     Spacer(Modifier.height(6.dp))
                     Text("Line ${summary.topLineLabel}", color = Color.White, style = monoStyle(22, FontWeight.Bold))
                 }
-                Tag("${summary.topLineCount * 100 / summary.totalLogs.coerceAtLeast(1)}% of rides")
+                Tag("${summary.topLineCount * 100 / summary.totalLogs.coerceAtLeast(1)}% of entries")
             }
             Spacer(Modifier.height(10.dp))
             RankedRows(summary.topLines, summary.totalLogs, labelPrefix = "Line ")
@@ -138,18 +138,9 @@ private fun StatsContent(summary: InsightsSummary) {
         Panel { RankedRows(summary.topModels, summary.totalLogs, color = Tokens.Accent) }
     }
 
-    val unknownSize = (summary.totalLogs - summary.singleBuses - summary.doubleBuses).coerceAtLeast(0)
-    if (summary.singleBuses + summary.doubleBuses > 0) {
-        SectionLabel("Bus size")
-        Panel {
-            SegmentedBar(
-                listOf(
-                    Segment("Single", summary.singleBuses, Tokens.Primary),
-                    Segment("Double", summary.doubleBuses, Tokens.Accent),
-                    Segment("Unknown", unknownSize, Tokens.Border)
-                )
-            )
-        }
+    if (summary.sizeCounts.any { it.label != "Unknown" }) {
+        SectionLabel("Vehicle size")
+        Panel { RankedRows(summary.sizeCounts, summary.sizeCounts.sumOf { it.value }) }
     }
 
     if (summary.weekdayActivity.any { it.value > 0 }) {
@@ -172,15 +163,15 @@ private fun StatsContent(summary: InsightsSummary) {
     }
 
     if (summary.garageRanges.isNotEmpty()) {
-        SectionLabel("Fleet ranges")
+        SectionLabel("Fleet ranges and modes")
         Panel { RankedRows(summary.garageRanges, summary.totalLogs, color = Tokens.PrimaryLight) }
     }
 
     SectionLabel("Records")
     Panel(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-        KeyValueRow("Busiest month", summary.busiestMonthLabel, "${summary.busiestMonthCount} rides")
-        KeyValueRow("Top model", summary.topModelLabel, "${summary.topModelCount} rides")
-        KeyValueRow("Longest break", "${summary.longestGapDays} days", "between two ride dates", showDivider = false)
+        KeyValueRow("Busiest month", summary.busiestMonthLabel, "${summary.busiestMonthCount} entries")
+        KeyValueRow("Top model", summary.topModelLabel, "${summary.topModelCount} entries")
+        KeyValueRow("Longest break", "${summary.longestGapDays} days", "between two entry dates", showDivider = false)
     }
 }
 
@@ -197,3 +188,80 @@ private val MonthNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul",
 /** `2026-03` → `Mar`. */
 private fun shortMonth(label: String): String =
     label.substringAfter('-').toIntOrNull()?.let { MonthNames.getOrNull(it - 1) } ?: label
+
+@Composable
+private fun PrivateTravelStats(data: TravelSummary) {
+    var exact by remember { mutableStateOf(false) }
+    var allStops by remember { mutableStateOf(false) }
+    val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    SectionLabel("Your travel · All time")
+    Panel {
+        Text(data.rides.toString() + " rides · " + data.sightings + " sightings · " + data.unknown + " unknown", color = Tokens.Text)
+        if (data.unknown > 0) {
+            Text("Only rides count below. To classify older entries, filter Unknown in Logbook and open the collection menu.",
+                color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+    if (data.rides == 0) return
+
+    SectionLabel("Boarding hours")
+    Panel {
+        if (data.peakHours.isNotEmpty()) {
+            Text("Peak · " + data.peakHours, color = Tokens.PrimaryLight, style = monoStyle(16, FontWeight.Bold))
+            Spacer(Modifier.height(8.dp))
+        }
+        Text(data.timed.toString() + " timed · " + (data.rides - data.timed) + " unknown · local time", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+        if (data.missingDate > 0) Text(data.missingDate.toString() + " timed rides have no valid date.", color = Tokens.TextMuted)
+        if (data.maxCell > 0) {
+            val dayWidth = if (LocalDensity.current.fontScale >= 1.4f) 52.dp else 38.dp
+            Row(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+                Spacer(Modifier.width(dayWidth))
+                for (hour in 0..20 step 4) Text(hour.toString().padStart(2, '0'), color = Tokens.TextMuted, style = monoStyle(11), modifier = Modifier.weight(1f))
+            }
+            days.forEachIndexed { day, name ->
+                Row(Modifier.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, color = Tokens.TextSoft, style = monoStyle(11), modifier = Modifier.width(dayWidth))
+                    repeat(24) { hour ->
+                        val count = data.count(day, hour)
+                        val tint = if (count == 0) Tokens.BorderMuted else Tokens.Accent.copy(alpha = 0.25f + 0.75f * count / data.maxCell)
+                        Spacer(Modifier.weight(1f).height(17.dp).padding(horizontal = 1.dp)
+                            .background(tint, RoundedCornerShape(2.dp))
+                            .semantics { contentDescription = "$name $hour:00, $count rides" })
+                    }
+                }
+            }
+            Text("Brighter cells mean more rides · max " + data.maxCell, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+        }
+        if (data.timed > 0) {
+            TextButton(onClick = { exact = !exact }) { Text(if (exact) "Hide hourly counts" else "Show hourly counts") }
+            if (exact) repeat(24) { hour ->
+                val count = data.hourlyTotal(hour)
+                Text(hour.toString().padStart(2, '0') + ":00 · " + count, style = monoStyle(13), color = Tokens.Text)
+                val details = days.mapIndexedNotNull { day, name -> data.count(day, hour).takeIf { it > 0 }?.let { "$name $it" } }
+                if (details.isNotEmpty()) Text(details.joinToString(" · "), color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+
+    SectionLabel("Most visited stations")
+    Panel {
+        Text(data.withStations.toString() + " rides with stations · " + (data.rides - data.withStations) + " unknown", color = Tokens.Text)
+        Text(data.boarded.toString() + " boarding · " + data.exited + " exit · each stop counted once per ride",
+            color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+        val limit = if (allStops) data.stations.size else 5
+        data.stations.take(limit).forEach { station ->
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(station.label, color = Tokens.Text)
+                    Text(station.stationId + " · " + station.boardings + " on · " + station.exits + " off",
+                        color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(station.visits.toString(), color = Tokens.Accent, style = monoStyle(16, FontWeight.Bold))
+            }
+        }
+        if (data.stations.size > 5) TextButton(onClick = { allStops = !allStops }) {
+            Text(if (allStops) "Show top five" else "Show all " + data.stations.size + " stations")
+        }
+    }
+}

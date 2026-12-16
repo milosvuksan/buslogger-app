@@ -1,11 +1,18 @@
 package com.losmi.findmybus
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +28,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.LocationOn
+import com.losmi.findmybus.ui.screens.RoutesScreen
+import com.losmi.findmybus.ui.screens.MapPrefill
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +41,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,22 +57,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.losmi.findmybus.data.PreferencesRepository
+import com.losmi.findmybus.data.*
+import com.losmi.findmybus.ui.screens.*
+import androidx.compose.runtime.CompositionLocalProvider
 import com.losmi.findmybus.model.Journal
-import com.losmi.findmybus.model.JournalEntry
 import com.losmi.findmybus.ui.components.Hairline
-import com.losmi.findmybus.ui.components.Pill
 import com.losmi.findmybus.ui.components.TelemetryIcons
 import com.losmi.findmybus.ui.components.telemetryFieldColors
-import com.losmi.findmybus.ui.screens.AddEntryDialog
-import com.losmi.findmybus.ui.screens.HomeScreen
-import com.losmi.findmybus.ui.screens.JournalScreen
-import com.losmi.findmybus.ui.screens.SettingsScreen
-import com.losmi.findmybus.ui.screens.StatisticsScreen
 import com.losmi.findmybus.ui.theme.BusLoggerTheme
 import com.losmi.findmybus.ui.theme.EyebrowStyle
 import com.losmi.findmybus.ui.theme.Tokens
 import com.losmi.findmybus.cloud.AppCloudServices
+import com.losmi.findmybus.cloud.SyncStatus
 
 class MainActivity : ComponentActivity() {
     override fun onResume() {
@@ -69,7 +78,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
 
         setContent {
             BusLoggerTheme {
@@ -83,7 +93,8 @@ class MainActivity : ComponentActivity() {
 
 private enum class AppDestination(val label: String, val icon: ImageVector) {
     HOME("Overview", TelemetryIcons.Dashboard),
-    LOGBOOK("Rides", TelemetryIcons.Bus),
+    LOGBOOK("Logbook", TelemetryIcons.Bus),
+    ROUTES("Routes", Icons.Filled.LocationOn),
     INSIGHTS("Stats", TelemetryIcons.Stats),
     SETTINGS("Settings", Icons.Filled.Settings)
 }
@@ -91,121 +102,154 @@ private enum class AppDestination(val label: String, val icon: ImageVector) {
 @Composable
 fun MainScreen(modifier: Modifier = Modifier) {
     val selected = remember { mutableStateOf(AppDestination.HOME) }
-    val repo = rememberMainRepository()
-    var journals by remember { mutableStateOf(repo.loadJournals()) }
-    var defaultJournalId by remember { mutableStateOf(repo.getDefaultJournalId()) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val repo = remember { PreferencesRepository(context) }
+    val auth by AppCloudServices.cloud.authState.collectAsState()
+    val status by AppCloudServices.cloud.syncStatus.collectAsState()
+    var snapshot by remember(auth) { mutableStateOf(repo.snapshot()) }
+    var logbookDisplay by remember(snapshot.namespace) { mutableStateOf(LogbookDisplay()) }
+    val original = snapshot
+    val journals = original.journals
+    var preferredId by remember(auth) { mutableStateOf(repo.getDefaultJournalId()) }
+    var networks by remember(auth) { mutableStateOf(repo.networkPreferences()) }
+    var setup by remember(auth) { mutableStateOf(repo.needsSetup()) }
+    var filter by remember(snapshot.namespace, networks.enabled) { mutableStateOf(NetworkFilter(networks.enabled)) }
+    val city = filter.requiredCity ?: networks.defaultNetwork
+    val defaultJournalId = networks.preferredJournal(journals, city, preferredId)
+    val snackbarHostState = remember(snapshot.namespace) { SnackbarHostState() }
 
-    var showCreateJournalDialog by remember { mutableStateOf(false) }
-    var pendingEntryJournalId by remember { mutableStateOf<String?>(null) }
-    var showJournalPicker by remember { mutableStateOf(false) }
+    var showCreateJournalDialog by remember(snapshot.namespace) { mutableStateOf(false) }
+    var mapPrefill by remember(snapshot.namespace) { mutableStateOf<MapPrefill?>(null) }
+    var pendingEntryJournalId by remember(snapshot.namespace) { mutableStateOf<String?>(null) }
 
     fun refreshData() {
-        journals = repo.loadJournals()
-        defaultJournalId = repo.getDefaultJournalId()
+        snapshot = repo.snapshot()
+        preferredId = repo.getDefaultJournalId()
+        networks = repo.networkPreferences()
     }
 
-    fun openAddEntryFlow(preferredJournalId: String? = defaultJournalId) {
-        val targetJournalId = preferredJournalId ?: defaultJournalId ?: journals.firstOrNull()?.id
-        if (journals.isEmpty()) {
-            showCreateJournalDialog = true
-        } else if (targetJournalId != null) {
-            pendingEntryJournalId = targetJournalId
-        } else {
-            showJournalPicker = true
-        }
+    LaunchedEffect(auth, status) {
+        if (status is SyncStatus.Synced || status is SyncStatus.Error) refreshData()
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = Tokens.Bg,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            TelemetryNavBar(selected = selected.value, onSelect = { selected.value = it })
-        }
-    ) { innerPadding ->
-        when (selected.value) {
-            AppDestination.HOME -> HomeScreen(
-                modifier = Modifier.padding(innerPadding),
-                journals = journals,
-                defaultJournalId = defaultJournalId,
-                onAddEntry = { openAddEntryFlow() },
-                onOpenLogbook = { selected.value = AppDestination.LOGBOOK },
-                onOpenInsights = { selected.value = AppDestination.INSIGHTS },
-                onCreateJournal = { showCreateJournalDialog = true }
-            )
-            AppDestination.LOGBOOK -> JournalScreen(
-                modifier = Modifier.padding(innerPadding),
-                onRequestAddEntry = { journalId -> openAddEntryFlow(journalId) },
-                onDataChanged = { refreshData() },
-                externalData = journals
-            )
-            AppDestination.INSIGHTS -> StatisticsScreen(modifier = Modifier.padding(innerPadding))
-            AppDestination.SETTINGS -> SettingsScreen(modifier = Modifier.padding(innerPadding))
-        }
+    fun save(updated: List<Journal>): Boolean {
+        val saved = repo.saveJournals(original, updated)
+        refreshData()
+        return saved
     }
 
-    if (showJournalPicker) {
-        JournalPickerDialog(
-            journals = journals,
-            onDismiss = { showJournalPicker = false },
-            onSelect = { journalId ->
-                showJournalPicker = false
-                pendingEntryJournalId = journalId
-            }
-        )
+    fun openAddEntryFlow(journalId: String? = null) {
+        val target = journalId ?: networks.preferredJournal(journals, mapPrefill?.networkId ?: city, preferredId)
+        if (target == null) showCreateJournalDialog = true
+        else pendingEntryJournalId = target
     }
 
-    if (pendingEntryJournalId != null) {
-        AddEntryDialog(
-            onDismiss = { pendingEntryJournalId = null },
-            onConfirm = { entry ->
-                val updated = appendEntry(repo, journals, pendingEntryJournalId, entry)
-                journals = updated
-                pendingEntryJournalId = null
-                if (defaultJournalId == null && updated.isNotEmpty()) {
-                    repo.setDefaultJournalId(updated.first().id)
-                    defaultJournalId = updated.first().id
+    if (setup) {
+        CitySetup { repo.finishSetup(it); networks = it; setup = false }
+        return
+    }
+
+    CompositionLocalProvider(LocalNetworks provides networks, LocalFleet provides rememberFleet(networks.enabled), LocalFilter provides filter,
+        LocalPresetsChanged provides ::refreshData, LocalFilterChange provides { next -> filter = next }) {
+
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = Tokens.Bg,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                Column {
+                    key(snapshot.namespace) { OpenLogBar(journals, ::save) }
+                    TelemetryNavBar(selected = selected.value, onSelect = { selected.value = it })
                 }
             }
-        )
-    }
-
-    if (showCreateJournalDialog) {
-        CreateJournalDialog(
-            onDismiss = { showCreateJournalDialog = false },
-            onCreate = { journal ->
-                val updated = journals + journal
-                repo.saveJournals(updated)
-                journals = updated
-                if (defaultJournalId == null) {
-                    repo.setDefaultJournalId(journal.id)
-                    defaultJournalId = journal.id
+        ) { innerPadding ->
+            when (selected.value) {
+                AppDestination.HOME -> key(snapshot.namespace) {
+                    HomeScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        journals = journals,
+                        defaultJournalId = defaultJournalId,
+                        onSave = ::save,
+                        onAddEntry = { openAddEntryFlow() },
+                        onOpenLogbook = { selected.value = AppDestination.LOGBOOK },
+                        onOpenInsights = { selected.value = AppDestination.INSIGHTS },
+                        onCreateJournal = { showCreateJournalDialog = true }
+                    )
                 }
-                showCreateJournalDialog = false
+                AppDestination.LOGBOOK -> key(snapshot.namespace) {
+                    JournalScreen(
+                        display = logbookDisplay,
+                        onDisplay = { logbookDisplay = it },
+                        modifier = Modifier.padding(innerPadding),
+                        journals = journals,
+                        defaultJournalId = defaultJournalId,
+                        onRequestAddEntry = { openAddEntryFlow(it) },
+                        onSave = ::save,
+                        onDataChanged = ::refreshData
+                    )
+                }
+                AppDestination.ROUTES -> key(snapshot.namespace) {
+                    RoutesScreen(Modifier.padding(innerPadding)) { info ->
+                        mapPrefill = info
+                        openAddEntryFlow()
+                    }
+                }
+                AppDestination.INSIGHTS -> key(snapshot.namespace) {
+                    StatisticsScreen(modifier = Modifier.padding(innerPadding), journals = filter.display(journals))
+                }
+                AppDestination.SETTINGS -> key(snapshot.namespace) { SettingsScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    snackbar = snackbarHostState,
+                    journals = journals,
+                    defaultJournalId = defaultJournalId,
+                    onDataChanged = ::refreshData
+                ) }
             }
-        )
+        }
+
+        pendingEntryJournalId?.let { targetId ->
+            val target = journals.firstOrNull { it.id == targetId }
+            val initialCity = mapPrefill?.networkId ?: target?.networkId?.takeIf { it.isNotBlank() } ?: city
+            AddEntryDialog(
+                initialCity = initialCity,
+                initialMode = if (initialCity == NS) "bus" else mapPrefill?.mode?.ifBlank { null } ?: filter.mode.ifBlank { networks.preferredMode },
+                prefillRouteId = mapPrefill?.routeId.orEmpty(),
+                journals = journals, initialJournalId = targetId,
+                prefillGarageNumber = mapPrefill?.garage.orEmpty(),
+                prefillLineNumber = mapPrefill?.line.orEmpty(),
+                prefillLineTitle = mapPrefill?.title.orEmpty(),
+                prefillStation = mapPrefill?.station,
+                onDismiss = { pendingEntryJournalId = null; mapPrefill = null },
+                onConfirm = { entry, selectedId ->
+                    if (journals.none { it.id == selectedId && it.accepts(entry.networkId) }) {
+                        Toast.makeText(context, "Collection no longer available. Ride was not saved.", Toast.LENGTH_LONG).show()
+                        pendingEntryJournalId = null
+                        mapPrefill = null
+                    } else if (save(journals.map { if (it.id == selectedId) it.copy(entries = it.entries + entry) else it })) {
+                        pendingEntryJournalId = null
+                        mapPrefill = null
+                    }
+                }
+            )
+        }
+
+        if (showCreateJournalDialog) {
+            CreateJournalDialog(
+                requiredCity = mapPrefill?.networkId ?: filter.requiredCity,
+                onDismiss = { showCreateJournalDialog = false; mapPrefill = null },
+                onCreate = { journal ->
+                    if (save(journals + journal)) {
+                        if (defaultJournalId == null) {
+                            repo.setDefaultJournalId(journal.id)
+                            preferredId = journal.id
+                        }
+                        showCreateJournalDialog = false
+                        pendingEntryJournalId = journal.id
+                    }
+                }
+            )
+        }
     }
-}
-
-@Composable
-private fun rememberMainRepository(): PreferencesRepository {
-    val context = LocalContext.current
-    return remember { PreferencesRepository(context) }
-}
-
-private fun appendEntry(
-    repo: PreferencesRepository,
-    journals: List<Journal>,
-    journalId: String?,
-    entry: JournalEntry
-): List<Journal> {
-    val index = journals.indexOfFirst { it.id == journalId }
-    if (index < 0) return journals
-    val updated = journals.toMutableList()
-    updated[index] = updated[index].copy(entries = updated[index].entries + entry)
-    repo.saveJournals(updated)
-    return updated
 }
 
 @Composable
@@ -217,28 +261,33 @@ private fun TelemetryNavBar(selected: AppDestination, onSelect: (AppDestination)
             .navigationBarsPadding()
     ) {
         Hairline()
-        Row(Modifier.fillMaxWidth().height(62.dp)) {
-            AppDestination.entries.forEach { destination ->
-                val active = destination == selected
-                val tint = if (active) Tokens.PrimaryLight else Tokens.TextMuted
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .clickable { onSelect(destination) },
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val showLabels = maxWidth.value >= AppDestination.entries.size * 68 * LocalDensity.current.fontScale
+            Row(Modifier.fillMaxWidth().height(if (showLabels) 62.dp else 48.dp)) {
+                AppDestination.entries.forEach { destination ->
+                    val active = destination == selected
+                    val tint = if (active) Tokens.PrimaryLight else Tokens.TextMuted
+                    Column(
                         Modifier
-                            .width(28.dp)
-                            .height(2.dp)
-                            .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
-                            .background(if (active) Tokens.PrimaryGradient else SolidColor(Color.Transparent))
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Icon(destination.icon, contentDescription = destination.label, tint = tint, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.height(4.dp))
-                    Text(destination.label.uppercase(), color = tint, style = EyebrowStyle.copy(fontSize = 9.5.sp))
+                            .weight(1f)
+                            .fillMaxSize()
+                            .selectable(selected = active, role = Role.Tab, onClick = { onSelect(destination) }),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier
+                                .width(28.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
+                                .background(if (active) Tokens.PrimaryGradient else SolidColor(Color.Transparent))
+                        )
+                        Spacer(Modifier.height(if (showLabels) 10.dp else 11.dp))
+                        Icon(destination.icon, contentDescription = if (showLabels) null else destination.label, tint = tint, modifier = Modifier.size(22.dp))
+                        if (showLabels) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(destination.label.uppercase(), color = tint, style = EyebrowStyle.copy(fontSize = 9.5.sp))
+                        }
+                    }
                 }
             }
         }
@@ -246,44 +295,22 @@ private fun TelemetryNavBar(selected: AppDestination, onSelect: (AppDestination)
 }
 
 @Composable
-private fun JournalPickerDialog(
-    journals: List<Journal>,
-    onDismiss: () -> Unit,
-    onSelect: (String) -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Choose collection") },
-        text = {
-            if (journals.isEmpty()) {
-                Text("Create a collection first to log a ride.", color = Tokens.TextMuted)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    journals.forEach { journal ->
-                        Pill(journal.name, selected = false, onClick = { onSelect(journal.id) }, count = journal.entries.size)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close", color = Tokens.TextMuted) }
-        }
-    )
-}
-
-@Composable
 private fun CreateJournalDialog(
+    requiredCity: String?,
     onDismiss: () -> Unit,
     onCreate: (Journal) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    var scope by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New collection") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Rides are grouped into collections. Most people only need one.", color = Tokens.TextMuted)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CollectionScope(scope, requiredCity) { scope = it }
+                if (requiredCity != null && scope.isNotBlank() && scope != requiredCity)
+                    Text("Choose a collection that supports " + cityName(requiredCity))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -298,9 +325,9 @@ private fun CreateJournalDialog(
             TextButton(
                 onClick = {
                     val trimmed = name.trim()
-                    if (trimmed.isNotBlank()) onCreate(Journal(name = trimmed))
+                    if (trimmed.isNotBlank()) onCreate(Journal(name = trimmed, networkId = scope))
                 },
-                enabled = name.trim().isNotBlank()
+                enabled = name.trim().isNotBlank() && (requiredCity == null || scope.isBlank() || scope == requiredCity)
             ) { Text("Create") }
         },
         dismissButton = {
