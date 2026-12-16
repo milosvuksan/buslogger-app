@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,7 +80,7 @@ fun CloudSyncSettings(
     var confirmSignOut by remember(auth) { mutableStateOf(false) }
     var history by remember(auth) { mutableStateOf<List<JournalVersion>>(emptyList()) }
     var showHistory by remember(auth) { mutableStateOf(false) }
-    var conflictRefresh by remember { mutableStateOf(0) }
+    var conflictRefresh by remember { mutableIntStateOf(0) }
     val conflicts = remember(auth, status, conflictRefresh) { cloud.conflictViews() }
 
     fun signOut() {

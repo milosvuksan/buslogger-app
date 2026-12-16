@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.losmi.findmybus.ui.theme.Tokens
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
+import com.losmi.findmybus.R
 import com.losmi.findmybus.model.BusFilterState
 import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.LoggedFilter
@@ -277,7 +279,7 @@ fun BusFilterBottomSheet(
                         if (filterState.proximityEnabled) {
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                "Within ${String.format("%.1f", filterState.proximityRadiusKm)} km",
+                                stringResource(R.string.proximity_radius_km, filterState.proximityRadiusKm),
                                 color = AccentBlue,
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
                             )

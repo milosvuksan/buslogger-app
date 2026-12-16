@@ -5,6 +5,7 @@ import android.os.Build
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import com.losmi.findmybus.BuildConfig
 import com.losmi.findmybus.util.JournalCodec
@@ -44,7 +45,7 @@ object AppCloudServices {
         catalog = com.losmi.findmybus.transit.TransitCatalogRepository(database, BuildConfig.POCKETBASE_URL)
         val preferences = PreferenceManager.getDefaultSharedPreferences(appContext)
         val deviceId = preferences.getString("cloud_device_id", null) ?: UUID.randomUUID().toString().also {
-            preferences.edit().putString("cloud_device_id", it).apply()
+            preferences.edit { putString("cloud_device_id", it) }
         }
         cloud = CloudSyncRepository(
             PocketBaseApi(BuildConfig.POCKETBASE_URL.ifBlank { "https://not-configured.invalid" }),
@@ -134,6 +135,6 @@ object AppCloudServices {
                 local.saveSettings(OfflineJournalStore.GUEST_NAMESPACE, LocalSettings(defaultId, lines, models), false)
             }
         }
-        preferences.edit().putBoolean("cloud_sql_migrated", true).apply()
+        preferences.edit { putBoolean("cloud_sql_migrated", true) }
     }
 }

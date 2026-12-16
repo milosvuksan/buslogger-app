@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -26,14 +27,14 @@ fun MinimalDropdown(
     modifier: Modifier = Modifier
 ) {
     val expanded = remember { mutableStateOf(false) }
-    val anchorWidth = remember { mutableStateOf(0) }
+    val anchorWidth = remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
 
     Surface(
         modifier = modifier
             .fillMaxWidth(0.9f)
             .height(44.dp)
-            .onGloballyPositioned { coords -> anchorWidth.value = coords.size.width },
+            .onGloballyPositioned { coords -> anchorWidth.intValue = coords.size.width },
         color = Color(0xFF0F0F1A),
         shape = RoundedCornerShape(8.dp),
         tonalElevation = 2.dp
@@ -58,8 +59,8 @@ fun MinimalDropdown(
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
 
-            val menuModifier = if (anchorWidth.value > 0) {
-                Modifier.width((anchorWidth.value / density.density).dp)
+            val menuModifier = if (anchorWidth.intValue > 0) {
+                Modifier.width((anchorWidth.intValue / density.density).dp)
             } else Modifier
 
             DropdownMenu(

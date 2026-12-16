@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -27,10 +28,10 @@ class AndroidSecureTokenStore(context: Context) : SecureTokenStore {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val packed = byteArrayOf(cipher.iv.size.toByte()) + cipher.iv + cipher.doFinal(value.encodeToByteArray())
-        preferences.edit().putString(key, Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        preferences.edit { putString(key, Base64.encodeToString(packed, Base64.NO_WRAP)) }
     }
 
-    override fun remove(key: String) { preferences.edit().remove(key).apply() }
+    override fun remove(key: String) { preferences.edit { remove(key) } }
 
     private fun secretKey(): SecretKey {
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }

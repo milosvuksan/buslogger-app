@@ -431,8 +431,8 @@ fun StationDetailView(
     stationsList: List<StationInfo>,
     segoe: FontFamily,
     onBack: () -> Unit,
-    onNavigateToMap: (Double, Double, String?) -> Unit = { _, _, _ -> },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onNavigateToMap: (Double, Double, String?) -> Unit = { _, _, _ -> }
 ) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
