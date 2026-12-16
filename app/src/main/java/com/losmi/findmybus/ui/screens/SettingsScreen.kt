@@ -330,7 +330,7 @@ private fun ProjectMark(onClick: () -> Unit) {
                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Lošmi") }
                 withStyle(SpanStyle(fontWeight = FontWeight.Normal)) { append(" Project") }
             },
-            color = Color.White,
+            color = Tokens.Text,
             style = MaterialTheme.typography.headlineMedium,
             maxLines = 1
         )

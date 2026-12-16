@@ -1,14 +1,19 @@
 package com.losmi.findmybus.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.data.logWhen
+import com.losmi.findmybus.data.logRoute
+import com.losmi.findmybus.util.sightingSortKey
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.ui.components.*
@@ -18,38 +23,34 @@ import com.losmi.findmybus.util.RidePeriod
 import com.losmi.findmybus.util.TravelSummary
 
 @Composable
-internal fun RideTimeStats(travel: TravelSummary) {
+internal fun RideTimeStats(travel: TravelSummary, collection: List<JournalEntry>, range: String) {
     if (travel.rides == 0) {
         SectionLabel("Time on board")
         Panel { Caption("Mark trips as rides in Logbook. Add boarding and exit times to see weekly, monthly and yearly totals.") }
         return
     }
-    val periods = travel.periods
-    var index by remember { mutableIntStateOf(periods.lastIndex) }
-    val period = periods[index]
-
-    SectionLabel("Time on board")
+    val period = travel.periods.last()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        periods.indices.chunked(2).forEach { pair ->
-            AdaptiveChoices { cell ->
-                pair.forEach { i ->
-                    val item = periods[i]
-                    val active = index == i
-                    Panel(
-                        modifier = cell.semantics { selected = active },
-                        onClick = { index = i }, highlighted = active, contentPadding = PaddingValues(12.dp)
-                    ) {
-                        Eyebrow(item.label, color = if (active) Tokens.Eyebrow else Tokens.TextMuted)
-                        Text(item.duration, color = if (active) Tokens.Accent else Tokens.Text,
-                            style = monoStyle(19, FontWeight.Bold), modifier = Modifier.padding(vertical = 6.dp))
-                        Caption(if (item.rides == 0) "No rides" else item.coverage)
-                    }
-                }
+        AdaptiveChoices { cell ->
+            MetricTile("Rides", period.rides.toString(), cell, caption = range)
+            MetricTile("Time on board", period.duration, cell, caption = period.coverage)
+        }
+        AdaptiveChoices { cell ->
+            MetricTile("Active days", period.activeDays.toString(), cell)
+            MetricTile("Average ride", period.average, cell)
+        }
+        if (period.rides > 0) {
+            SectionLabel("Most frequent")
+            Panel {
+                KeyValueRow("Line", period.topLine)
+                KeyValueRow("Month", period.busiestMonth)
+                KeyValueRow("Day of the week", period.busiestWeekday)
+                KeyValueRow("Boarding hour", travel.peakHours.ifEmpty { "—" }, showDivider = false)
             }
         }
-        Caption("Pick a period to see your ride records. Weeks start Monday. Overnight rides count on their boarding date.")
+        Caption("Weeks start Monday. Overnight rides count on their boarding date.")
         if (travel.excludedDates > 0) Caption("Excluded ${travel.excludedDates} with future or invalid dates.")
-        SectionLabel("Ride records · ${period.label}")
+        SectionLabel("Ride records · $range")
         Panel {
             Text("${period.rides} ${if (period.rides == 1) "ride" else "rides"} · ${period.activeDays} active ${if (period.activeDays == 1) "day" else "days"}",
                 color = Tokens.Text, fontWeight = FontWeight.Bold)
@@ -57,7 +58,7 @@ internal fun RideTimeStats(travel: TravelSummary) {
             if (period.rides > 0) {
                 Record("Most ridden vehicle", period.mostRidden)
                 Record("Most time on one vehicle", period.mostTime)
-                Record("Average ride", period.average, period.coverage)
+                Record("Median ride", period.median, period.coverage)
                 Record("Longest ride", period.longest, period.longestDetail)
                 if (period.timed < period.rides) {
                     Caption("Only rides with both times and a positive duration contribute to time totals.")
@@ -67,7 +68,10 @@ internal fun RideTimeStats(travel: TravelSummary) {
                 }
             } else Caption("Pick another period to see your ride records.")
         }
-        if (period.rides > 0) Rankings(period)
+        if (period.rides > 0) {
+            SectionLabel("Rankings")
+            Rankings(period, collection)
+        }
         Spacer(Modifier.height(2.dp))
     }
 }
@@ -93,7 +97,32 @@ private fun HorizontalDividerForRecord() {
 }
 
 @Composable
-private fun Rankings(period: RidePeriod) {
+private fun Rankings(period: RidePeriod, collection: List<JournalEntry>) {
+    var selectedVehicle by remember(collection) { mutableStateOf<String?>(null) }
+    selectedVehicle?.let { id ->
+        val history = remember(collection, id) {
+            collection.filter { it.vehicleKey == id }.sortedByDescending { it.sightingSortKey }
+        }
+        var visible by remember(id) { mutableIntStateOf(20) }
+        AlertDialog(
+            onDismissRequest = { selectedVehicle = null },
+            title = { Text(if (id.startsWith("BG · ")) id else "Vehicle #$id") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Caption("All dates in the selected collections")
+                    history.take(visible).forEach { entry ->
+                        HorizontalDividerForRecord()
+                        Text(entry.logRoute.ifEmpty { "No line recorded" }, fontWeight = FontWeight.Bold)
+                        Caption(entry.logWhen)
+                        val stops = listOfNotNull(entry.boardingStation?.label, entry.exitStation?.label)
+                        if (stops.isNotEmpty()) Caption(stops.joinToString(" → "))
+                    }
+                    if (history.size > visible) TextButton(onClick = { visible += 20 }) { Text("Show more") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { selectedVehicle = null }) { Text("Back to Stats") } }
+        )
+    }
     var lines by remember { mutableStateOf(false) }
     var time by remember { mutableStateOf(false) }
     var limit by remember(period, lines, time) { mutableIntStateOf(5) }
@@ -121,7 +150,11 @@ private fun Rankings(period: RidePeriod) {
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text((if (lines) "Line " else if (row.label.startsWith("BG · ")) "" else "#") + row.label, color = Tokens.Text, fontWeight = FontWeight.Bold)
+                    val caption = (if (row.label.startsWith("BG · ")) "" else if (lines) "Line " else "#") + row.label
+                    if (lines) Text(caption, color = Tokens.Text, fontWeight = FontWeight.Bold)
+                    else TextButton(onClick = { selectedVehicle = row.label }, contentPadding = PaddingValues(0.dp)) {
+                        Text("$caption ›", color = Tokens.PrimaryLight, fontWeight = FontWeight.Bold)
+                    }
                     Caption("${row.timed} of ${row.rides} timed")
                 }
                 Text("${row.rides} ${if (row.rides == 1) "ride" else "rides"}", style = monoStyle(14),

@@ -21,6 +21,18 @@ class LogDetailTest {
         }
     }
 
+    @Test fun minimumDefersStationSelectionUntilRequested() {
+        for (kind in listOf("ride", "sighting")) {
+            val fresh = lineOnly.copy(entryKind = kind, timeOfSighting = "12:34:00")
+            assertFalse(LogDetail.MINIMUM.showStopUpFront(fresh))
+            assertFalse(LogDetail.MINIMUM.showStopUpFront(fresh.copy(garageNumber = "1038")))
+            assertTrue(LogDetail.RECOMMENDED.showStopUpFront(fresh))
+            assertTrue(LogDetail.DETAILED.showStopUpFront(fresh))
+            val prefilled = fresh.copy(boardingStation = RideStationSelection("s", "Centar"))
+            assertTrue(LogDetail.MINIMUM.showStopUpFront(prefilled))
+        }
+    }
+
     @Test fun prefilledDetailsAlwaysOpenWhenEditing() {
         val saved = lineOnly.copy(garageNumber = "1038", timeOfSighting = "23:58:00", exitTime = "00:04:00",
             exitNextDay = true, boardingStation = RideStationSelection("a","Centar"), exitStation = RideStationSelection("b","Most"))

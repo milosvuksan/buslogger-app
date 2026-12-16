@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import com.losmi.findmybus.ui.theme.Tokens
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +36,7 @@ fun MinimalDropdown(
             .fillMaxWidth(0.9f)
             .height(44.dp)
             .onGloballyPositioned { coords -> anchorWidth.intValue = coords.size.width },
-        color = Color(0xFF0F0F1A),
+        color = Tokens.Surface,
         shape = RoundedCornerShape(8.dp),
         tonalElevation = 2.dp
     ) {
@@ -47,7 +48,7 @@ fun MinimalDropdown(
         ) {
             Text(
                 text = options[selectedIndex],
-                color = Color.White,
+                color = Tokens.Text,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.align(Alignment.Center),
                 textAlign = TextAlign.Center
@@ -55,7 +56,7 @@ fun MinimalDropdown(
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
                 contentDescription = null,
-                tint = Color.White,
+                tint = Tokens.Text,
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
 
@@ -66,11 +67,11 @@ fun MinimalDropdown(
             DropdownMenu(
                 expanded = expanded.value,
                 onDismissRequest = { expanded.value = false },
-                modifier = menuModifier.background(Color(0xFF0F0F1A))
+                modifier = menuModifier.background(Tokens.Surface)
             ) {
                 options.forEachIndexed { idx, opt ->
                     DropdownMenuItem(
-                        text = { Text(opt, color = Color.White) },
+                        text = { Text(opt, color = Tokens.Text) },
                         onClick = {
                             onSelected(idx)
                             expanded.value = false

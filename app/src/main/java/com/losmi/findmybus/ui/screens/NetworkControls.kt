@@ -61,7 +61,7 @@ internal fun NetworkBar() {
 }
 
 @Composable
-internal fun ChoiceMenu(label: String, options: List<String>, display: (String) -> String, select: (String) -> Unit) {
+internal fun <T> ChoiceMenu(label: String, options: List<T>, display: (T) -> String, select: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {

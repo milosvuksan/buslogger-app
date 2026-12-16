@@ -38,6 +38,12 @@ internal fun JournalEntry.isOvernightExit(date: String, end: String): Boolean {
     return end < timeOfSighting && isConsecutiveDay(boarded, exited)
 }
 
+/** A saved confirmation applies only to the original closed ride and its exact times. */
+internal fun JournalEntry.hasConfirmedOvernight(date: String?, start: String?, end: String?): Boolean =
+    !isOpen && exitNextDay && date == dateOfSighting &&
+        !start.isNullOrEmpty() && !end.isNullOrEmpty() && end < start &&
+        start == normalizeRideTime(timeOfSighting) && end == normalizeRideTime(exitTime)
+
 @Composable
 internal fun OpenLogBar(journals: List<Journal>, onSave: (List<Journal>) -> Boolean) {
     val open = remember(journals) { openLogTargets(journals) }
@@ -80,7 +86,9 @@ internal fun CloseLogDialog(entry: JournalEntry, onDismiss: () -> Unit, onSave: 
     var exit by remember { mutableStateOf(entry.exitStation) }
     val end = normalizeRideTime(time)
     val earlier = !end.isNullOrEmpty() && end < entry.timeOfSighting
-    var overnight by remember { mutableStateOf(entry.isOvernightExit(today, now)) }
+    var overnight by remember(entry, end) {
+        mutableStateOf(entry.hasConfirmedOvernight(entry.dateOfSighting, normalizeRideTime(entry.timeOfSighting), end))
+    }
     KeyboardSafeDialog(onDismiss) {
         Surface(Modifier.fillMaxSize(), color = Tokens.Bg) {
             EntryLayout(actions = { short ->

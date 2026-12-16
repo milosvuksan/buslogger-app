@@ -176,7 +176,7 @@ fun CloudSyncSettings(
                     }) { Text("Forgot password?") }
                 }
                 is AuthState.SignedIn -> {
-                    Text(state.user.email, color = Color.White, style = monoStyle(14))
+                    Text(state.user.email, color = Tokens.Text, style = monoStyle(14))
                     if (!state.user.verified) {
                         Text("Verify your email before syncing.", color = Tokens.Warning)
                         TextButton(onClick = { scope.launch {
@@ -225,7 +225,7 @@ fun CloudSyncSettings(
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Hairline()
                                 Spacer(Modifier.height(6.dp))
-                                Text(conflict.title, color = Color.White, style = monoStyle(14))
+                                Text(conflict.title, color = Tokens.Text, style = monoStyle(14))
                                 Text(conflict.detail, color = Tokens.TextSoft, style = MaterialTheme.typography.bodySmall)
                                 Text("This device: ${conflict.localSummary}", color = Tokens.TextMuted, style = monoStyle(11, FontWeight.Normal))
                                 Text("Cloud: ${conflict.cloudSummary}", color = Tokens.TextMuted, style = monoStyle(11, FontWeight.Normal))
@@ -376,6 +376,7 @@ private fun SharingRow(label: String, checked: Boolean, enabled: Boolean, change
     }
 }
 
+@Composable
 private fun statusColor(status: SyncStatus) = when (status) {
     SyncStatus.Disabled -> Tokens.TextMuted
     SyncStatus.Idle -> Tokens.PrimaryLight

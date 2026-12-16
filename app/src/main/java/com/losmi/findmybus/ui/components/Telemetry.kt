@@ -54,7 +54,7 @@ import com.losmi.findmybus.ui.theme.EyebrowStyle
 import com.losmi.findmybus.ui.theme.Tokens
 import com.losmi.findmybus.ui.theme.monoStyle
 
-val PanelShape = RoundedCornerShape(12.dp)
+val PanelShape = RoundedCornerShape(15.dp)
 private val ControlShape = RoundedCornerShape(8.dp)
 
 /**
@@ -72,14 +72,14 @@ fun ScreenHeader(
         Row(Modifier.heightIn(min = 42.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
-                color = Color.White,
+                color = Tokens.Text,
                 style = (if (LocalDensity.current.fontScale >= 1.5f) MaterialTheme.typography.titleLarge
                     else MaterialTheme.typography.headlineMedium).copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
             trailing?.invoke()
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Box(
             Modifier
                 .layout { measurable, constraints ->
@@ -88,7 +88,7 @@ fun ScreenHeader(
                     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
                     layout(constraints.maxWidth, placeable.height) { placeable.place(-bleed, 0) }
                 }
-                .height(3.dp)
+                .height(2.dp)
                 .background(Tokens.HeaderLine)
         )
     }
@@ -96,7 +96,7 @@ fun ScreenHeader(
 
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = Tokens.Eyebrow) {
-    Text(text.uppercase(), color = color, style = EyebrowStyle, modifier = modifier)
+    Text(text, color = color, style = MaterialTheme.typography.labelLarge, modifier = modifier)
 }
 
 /** Section label with an optional trailing action, e.g. `RECENT RIDES ........ VIEW ALL →`. */
@@ -108,20 +108,14 @@ fun SectionLabel(title: String, action: String? = null, onAction: (() -> Unit)? 
             .padding(top = 8.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Eyebrow(title, color = Tokens.TextMuted, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+        Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = Tokens.Text, modifier = Modifier.weight(1f).semantics { heading() })
         Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(Tokens.BorderMuted)
-        )
         if (action != null && onAction != null) {
             Spacer(Modifier.width(10.dp))
             Text(
-                "${action.uppercase()} →",
+                "$action ›",
                 color = Tokens.PrimaryLight,
-                style = EyebrowStyle,
+                style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
                     .clip(ControlShape)
                     .clickable(role = Role.Button) { onAction() }
@@ -145,8 +139,8 @@ fun Panel(
         modifier = modifier
             .fillMaxWidth()
             .clip(PanelShape)
-            .background(Brush.linearGradient(listOf(Tokens.Surface, Tokens.SurfaceAlt)))
-            .border(1.dp, if (highlighted) Tokens.Primary.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.08f), PanelShape)
+            .background(Tokens.Surface)
+            .border(1.dp, if (highlighted) Tokens.Primary.copy(alpha = 0.6f) else Tokens.BorderMuted, PanelShape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button) { onClick() } else Modifier)
             .padding(contentPadding),
         content = content
@@ -160,7 +154,7 @@ fun MetricTile(
     value: String,
     modifier: Modifier = Modifier,
     caption: String? = null,
-    valueColor: Color = Color.White,
+    valueColor: Color = Tokens.Text,
     progress: Float? = null
 ) {
     Panel(modifier = modifier, contentPadding = PaddingValues(14.dp)) {
@@ -216,7 +210,7 @@ fun ShareRow(rank: Int, label: String, value: Int, total: Int, max: Int, color: 
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Text(value.toString(), color = Color.White, style = monoStyle(13))
+            Text(value.toString(), color = Tokens.Text, style = monoStyle(13))
             Text("  $percent%", color = Tokens.TextMuted, style = monoStyle(12, FontWeight.Normal))
         }
         Spacer(Modifier.height(6.dp))
@@ -248,7 +242,7 @@ fun ColumnChart(
                 points.forEachIndexed { index, point ->
                     Text(
                         if (point.value > 0 && (index == peakIndex || points.size <= 12)) point.value.toString() else "",
-                        color = if (index == peakIndex) Color.White else Tokens.TextMuted,
+                        color = if (index == peakIndex) Tokens.Text else Tokens.TextMuted,
                         style = monoStyle(10, FontWeight.Medium),
                         maxLines = 1,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -258,6 +252,7 @@ fun ColumnChart(
             }
             Spacer(Modifier.height(4.dp))
         }
+        val colors = Tokens
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -270,7 +265,7 @@ fun ColumnChart(
                 val barHeight = (point.value.toFloat() / max) * size.height
                 val left = index * slot + (slot - barWidth) / 2
                 drawRoundRect(
-                    color = Tokens.BorderMuted,
+                    color = colors.BorderMuted,
                     topLeft = Offset(left, 0f),
                     size = Size(barWidth, size.height),
                     cornerRadius = radius
@@ -278,9 +273,9 @@ fun ColumnChart(
                 if (barHeight > 0f) {
                     drawRoundRect(
                         brush = if (index == peakIndex) {
-                            Brush.verticalGradient(listOf(Tokens.PrimaryLight, Tokens.Primary))
+                            Brush.verticalGradient(listOf(colors.PrimaryLight, colors.Primary))
                         } else {
-                            Brush.verticalGradient(listOf(Tokens.Primary.copy(alpha = 0.75f), Tokens.Primary.copy(alpha = 0.35f)))
+                            Brush.verticalGradient(listOf(colors.Primary.copy(alpha = 0.75f), colors.Primary.copy(alpha = 0.35f)))
                         },
                         topLeft = Offset(left, size.height - barHeight),
                         size = Size(barWidth, barHeight),
@@ -290,7 +285,7 @@ fun ColumnChart(
             }
             val avgY = size.height - (average / max) * size.height
             drawLine(
-                color = Tokens.Accent,
+                color = colors.Accent,
                 start = Offset(0f, avgY),
                 end = Offset(size.width, avgY),
                 strokeWidth = 1.dp.toPx(),
@@ -319,6 +314,7 @@ fun ColumnChart(
 fun ActivityStrip(points: List<InsightPoint>, modifier: Modifier = Modifier, height: Dp = 44.dp) {
     if (points.isEmpty()) return
     val max = points.maxOf { it.value }.coerceAtLeast(1)
+    val colors = Tokens
     Canvas(
         modifier
             .fillMaxWidth()
@@ -330,7 +326,7 @@ fun ActivityStrip(points: List<InsightPoint>, modifier: Modifier = Modifier, hei
             val left = index * slot + (slot - barWidth) / 2
             if (point.value == 0) {
                 drawRoundRect(
-                    color = Tokens.Border,
+                    color = colors.Border,
                     topLeft = Offset(left, size.height - 2.dp.toPx()),
                     size = Size(barWidth, 2.dp.toPx()),
                     cornerRadius = CornerRadius(1.dp.toPx())
@@ -338,7 +334,7 @@ fun ActivityStrip(points: List<InsightPoint>, modifier: Modifier = Modifier, hei
             } else {
                 val barHeight = (point.value.toFloat() / max * size.height).coerceAtLeast(4.dp.toPx())
                 drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(Tokens.Accent, Tokens.Primary)),
+                    brush = Brush.verticalGradient(listOf(colors.Accent, colors.Primary)),
                     topLeft = Offset(left, size.height - barHeight),
                     size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(1.5.dp.toPx())
@@ -385,7 +381,7 @@ fun SegmentedBar(segments: List<Segment>, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(6.dp))
                     Text(segment.label, color = Tokens.TextSoft, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.width(6.dp))
-                    Text("${segment.value * 100 / total}%", color = Color.White, style = monoStyle(12))
+                    Text("${segment.value * 100 / total}%", color = Tokens.Text, style = monoStyle(12))
                 }
             }
         }
@@ -406,7 +402,7 @@ fun KeyValueRow(key: String, value: String, note: String? = null, showDivider: B
                 if (note != null) Text(note, color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.width(12.dp))
-            Text(value, color = Color.White, style = monoStyle(14), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, color = Tokens.Text, style = monoStyle(14), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (showDivider) Hairline()
     }
@@ -437,7 +433,7 @@ fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
     ) {
         Text(
             text,
-            color = if (selected) Color.White else Tokens.TextSoft,
+            color = if (selected) Tokens.Text else Tokens.TextSoft,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
         )
         if (count != null) {
@@ -530,7 +526,7 @@ fun IconSquare(icon: ImageVector, contentDescription: String, onClick: () -> Uni
                     .background(Tokens.Accent),
                 contentAlignment = Alignment.Center
             ) {
-                Text(badge.toString(), color = Color.White, style = monoStyle(10, FontWeight.Bold))
+                Text(badge.toString(), color = Tokens.Bg, style = monoStyle(10, FontWeight.Bold))
             }
         }
     }
@@ -571,7 +567,7 @@ fun EmptyState(icon: ImageVector, title: String, subtitle: String, action: Strin
     Panel(contentPadding = PaddingValues(24.dp)) {
         IconTile(icon)
         Spacer(Modifier.height(14.dp))
-        Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+        Text(title, color = Tokens.Text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         Spacer(Modifier.height(4.dp))
         Text(subtitle, color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
         if (action != null && onAction != null) {
@@ -587,7 +583,7 @@ fun telemetryFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedBorderColor = Tokens.Border,
     focusedContainerColor = Tokens.Bg,
     unfocusedContainerColor = Tokens.Bg,
-    focusedTextColor = Color.White,
+    focusedTextColor = Tokens.Text,
     unfocusedTextColor = Tokens.Text,
     focusedLabelColor = Tokens.Eyebrow,
     unfocusedLabelColor = Tokens.TextMuted,

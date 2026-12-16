@@ -1,6 +1,18 @@
 package com.losmi.findmybus
 
 import android.os.Bundle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.edit
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import com.losmi.findmybus.platform.generateRandomId
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -65,7 +77,6 @@ import com.losmi.findmybus.ui.components.Hairline
 import com.losmi.findmybus.ui.components.TelemetryIcons
 import com.losmi.findmybus.ui.components.telemetryFieldColors
 import com.losmi.findmybus.ui.theme.BusLoggerTheme
-import com.losmi.findmybus.ui.theme.EyebrowStyle
 import com.losmi.findmybus.ui.theme.Tokens
 import com.losmi.findmybus.cloud.AppCloudServices
 import com.losmi.findmybus.cloud.SyncStatus
@@ -78,13 +89,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-
+        val appearance = getSharedPreferences("appearance", MODE_PRIVATE)
+        fun styleBars(dark: Boolean) {
+            val transparent = android.graphics.Color.TRANSPARENT
+            val bars = if (dark) SystemBarStyle.dark(transparent)
+                else SystemBarStyle.light(transparent, android.graphics.Color.DKGRAY)
+            enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        }
+        val initialDark = appearance.getBoolean("dark", true)
+        styleBars(initialDark)
         setContent {
-            BusLoggerTheme {
+            var dark by remember { mutableStateOf(initialDark) }
+            BusLoggerTheme(dark) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Tokens.Bg) {
-                    MainScreen()
+                    MainScreen(onThemeChange = {
+                        dark = !dark
+                        appearance.edit { putBoolean("dark", dark) }
+                        styleBars(dark)
+                    })
                 }
             }
         }
@@ -93,15 +115,17 @@ class MainActivity : ComponentActivity() {
 
 private enum class AppDestination(val label: String, val icon: ImageVector) {
     HOME("Overview", TelemetryIcons.Dashboard),
-    LOGBOOK("Logbook", TelemetryIcons.Bus),
+    LOGBOOK("Logbook", TelemetryIcons.Book),
     ROUTES("Routes", Icons.Filled.LocationOn),
     INSIGHTS("Stats", TelemetryIcons.Stats),
     SETTINGS("Settings", Icons.Filled.Settings)
 }
 
 @Composable
-fun MainScreen(modifier: Modifier = Modifier) {
+fun MainScreen(modifier: Modifier = Modifier, onThemeChange: () -> Unit = {}) {
     val selected = remember { mutableStateOf(AppDestination.HOME) }
+    var lastSevenDays by remember { mutableStateOf(false) }
+    var logbookCollection by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val repo = remember { PreferencesRepository(context) }
     val auth by AppCloudServices.cloud.authState.collectAsState()
@@ -117,6 +141,32 @@ fun MainScreen(modifier: Modifier = Modifier) {
     val city = filter.requiredCity ?: networks.defaultNetwork
     val defaultJournalId = networks.preferredJournal(journals, city, preferredId)
     val snackbarHostState = remember(snapshot.namespace) { SnackbarHostState() }
+
+    var removed by remember(snapshot.namespace) { mutableStateOf<EntryEditTarget?>(null) }
+    LaunchedEffect(removed, snapshot.namespace) {
+        val item = removed ?: return@LaunchedEffect
+        val message = when (item.original.entryKind) {
+            "sighting" -> "Sighting deleted"
+            "ride" -> "Ride deleted"
+            else -> "Entry deleted"
+        }
+        if (snackbarHostState.showSnackbar(message, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+            val current = repo.snapshot()
+            if (current.namespace == original.namespace) {
+                // A synced deletion may already be a tombstone. Restore under a fresh identity.
+                val latest = current.journals
+                val replacement = item.original.copy(id = generateRandomId())
+                val restored = NewLog(item.journalId, replacement).saveInto(latest)
+                if (restored != null && latest.none { journal -> journal.entries.any { it.id == item.original.id } }) {
+                    repo.saveJournals(current, restored)
+                    snapshot = repo.snapshot()
+                } else {
+                    Toast.makeText(context, "Collection changed. Check Logbook before restoring.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        removed = null
+    }
 
     var showCreateJournalDialog by remember(snapshot.namespace) { mutableStateOf(false) }
     var mapPrefill by remember(snapshot.namespace) { mutableStateOf<MapPrefill?>(null) }
@@ -149,17 +199,26 @@ fun MainScreen(modifier: Modifier = Modifier) {
         return
     }
 
-    CompositionLocalProvider(LocalNetworks provides networks, LocalFleet provides rememberFleet(networks.enabled), LocalFilter provides filter,
+    CompositionLocalProvider(LocalEntryDeleted provides { removed = it }, LocalNetworks provides networks, LocalFleet provides rememberFleet(networks.enabled), LocalFilter provides filter,
         LocalPresetsChanged provides ::refreshData, LocalFilterChange provides { next -> filter = next }) {
 
         Scaffold(
             modifier = modifier.fillMaxSize(),
             containerColor = Tokens.Bg,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                BrandBar(onThemeChange, { selected.value = AppDestination.HOME },
+                    { selected.value = AppDestination.SETTINGS }, selected.value == AppDestination.SETTINGS)
+            },
             bottomBar = {
                 Column {
-                    key(snapshot.namespace) { OpenLogBar(journals, ::save) }
-                    TelemetryNavBar(selected = selected.value, onSelect = { selected.value = it })
+                    if (selected.value != AppDestination.HOME) key(snapshot.namespace) { OpenLogBar(journals, ::save) }
+                    TelemetryNavBar(selected.value, onSelect = {
+                        lastSevenDays = false
+                        selected.value = it
+                    }, onLog = {
+                        openAddEntryFlow(logbookCollection.takeIf { selected.value == AppDestination.LOGBOOK })
+                    })
                 }
             }
         ) { innerPadding ->
@@ -172,7 +231,11 @@ fun MainScreen(modifier: Modifier = Modifier) {
                         onSave = ::save,
                         onAddEntry = { openAddEntryFlow() },
                         onOpenLogbook = { selected.value = AppDestination.LOGBOOK },
-                        onOpenInsights = { selected.value = AppDestination.INSIGHTS },
+                        onOpenInsights = { week -> lastSevenDays = week; selected.value = AppDestination.INSIGHTS },
+                        onRepeat = { commute ->
+                            mapPrefill = commute.prefill
+                            openAddEntryFlow(commute.journalId)
+                        },
                         onCreateJournal = { showCreateJournalDialog = true }
                     )
                 }
@@ -180,6 +243,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     JournalScreen(
                         display = logbookDisplay,
                         onDisplay = { logbookDisplay = it },
+                        onCollection = { logbookCollection = it },
                         modifier = Modifier.padding(innerPadding),
                         journals = journals,
                         defaultJournalId = defaultJournalId,
@@ -195,7 +259,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     }
                 }
                 AppDestination.INSIGHTS -> key(snapshot.namespace) {
-                    StatisticsScreen(modifier = Modifier.padding(innerPadding), journals = filter.display(journals))
+                    StatisticsScreen(modifier = Modifier.padding(innerPadding), journals = filter.display(journals), lastSevenDays = lastSevenDays)
                 }
                 AppDestination.SETTINGS -> key(snapshot.namespace) { SettingsScreen(
                     modifier = Modifier.padding(innerPadding),
@@ -210,6 +274,17 @@ fun MainScreen(modifier: Modifier = Modifier) {
         pendingEntryJournalId?.let { targetId ->
             val target = journals.firstOrNull { it.id == targetId }
             val initialCity = mapPrefill?.networkId ?: target?.networkId?.takeIf { it.isNotBlank() } ?: city
+            var transfer by remember(targetId) { mutableStateOf<Pair<NewLog, List<EntryEditTarget>>?>(null) }
+            fun commit(draft: NewLog, previous: EntryEditTarget? = null) {
+                val updated = draft.saveInto(journals, previous)
+                transfer = null
+                if (updated == null) {
+                    Toast.makeText(context, "The ride or collection changed. Review and try again.", Toast.LENGTH_LONG).show()
+                } else if (save(updated)) {
+                    pendingEntryJournalId = null
+                    mapPrefill = null
+                }
+            }
             AddEntryDialog(
                 initialCity = initialCity,
                 initialMode = if (initialCity == NS) "bus" else mapPrefill?.mode?.ifBlank { null } ?: filter.mode.ifBlank { networks.preferredMode },
@@ -221,16 +296,14 @@ fun MainScreen(modifier: Modifier = Modifier) {
                 prefillStation = mapPrefill?.station,
                 onDismiss = { pendingEntryJournalId = null; mapPrefill = null },
                 onConfirm = { entry, selectedId ->
-                    if (journals.none { it.id == selectedId && it.accepts(entry.networkId) }) {
-                        Toast.makeText(context, "Collection no longer available. Ride was not saved.", Toast.LENGTH_LONG).show()
-                        pendingEntryJournalId = null
-                        mapPrefill = null
-                    } else if (save(journals.map { if (it.id == selectedId) it.copy(entries = it.entries + entry) else it })) {
-                        pendingEntryJournalId = null
-                        mapPrefill = null
-                    }
+                    val draft = NewLog(selectedId, entry)
+                    val active = if (entry.isOpen) openLogTargets(journals) else emptyList()
+                    if (active.isEmpty()) commit(draft) else transfer = draft to active
                 }
             )
+            transfer?.let { (draft, active) ->
+                TransferDialog(draft, active, onBack = { transfer = null }) { commit(draft, it) }
+            }
         }
 
         if (showCreateJournalDialog) {
@@ -253,7 +326,31 @@ fun MainScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TelemetryNavBar(selected: AppDestination, onSelect: (AppDestination) -> Unit) {
+private fun BrandBar(onThemeChange: () -> Unit, home: () -> Unit, settings: () -> Unit, inSettings: Boolean) {
+    Column {
+        Row(Modifier.fillMaxWidth().background(Tokens.Surface).statusBarsPadding().heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            val wordmark = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "Overview", onClick = home),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Bus", style = wordmark, color = Tokens.Text, maxLines = 1)
+                Text("Logger", style = wordmark, color = Tokens.PrimaryLight, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onThemeChange) {
+                Icon(if (Tokens.dark) TelemetryIcons.Sun else TelemetryIcons.Moon,
+                    if (Tokens.dark) "Use light mode" else "Use dark mode", tint = Tokens.TextSoft)
+            }
+            IconButton(onClick = settings) {
+                Icon(Icons.Filled.Settings, "Settings", tint = if (inSettings) Tokens.PrimaryLight else Tokens.TextSoft)
+            }
+        }
+        Hairline()
+    }
+}
+
+@Composable
+private fun TelemetryNavBar(selected: AppDestination, onSelect: (AppDestination) -> Unit, onLog: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -262,9 +359,17 @@ private fun TelemetryNavBar(selected: AppDestination, onSelect: (AppDestination)
     ) {
         Hairline()
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val showLabels = maxWidth.value >= AppDestination.entries.size * 68 * LocalDensity.current.fontScale
-            Row(Modifier.fillMaxWidth().height(if (showLabels) 62.dp else 48.dp)) {
-                AppDestination.entries.forEach { destination ->
+            val showLabels = maxWidth.value >= AppDestination.entries.size * 61 * LocalDensity.current.fontScale
+            Row(Modifier.fillMaxWidth().height(if (showLabels) 66.dp else 56.dp)) {
+                AppDestination.entries.filter { it != AppDestination.SETTINGS }.forEach { destination ->
+                    if (destination == AppDestination.ROUTES) {
+                        Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                            IconButton(onClick = onLog, modifier = Modifier.size(48.dp)
+                                .background(Tokens.Primary, RoundedCornerShape(15.dp))) {
+                                Icon(Icons.Filled.Add, "Log an entry", tint = Color.White, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                    }
                     val active = destination == selected
                     val tint = if (active) Tokens.PrimaryLight else Tokens.TextMuted
                     Column(
@@ -285,7 +390,7 @@ private fun TelemetryNavBar(selected: AppDestination, onSelect: (AppDestination)
                         Icon(destination.icon, contentDescription = if (showLabels) null else destination.label, tint = tint, modifier = Modifier.size(22.dp))
                         if (showLabels) {
                             Spacer(Modifier.height(4.dp))
-                            Text(destination.label.uppercase(), color = tint, style = EyebrowStyle.copy(fontSize = 9.5.sp))
+                            Text(destination.label, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }

@@ -6,7 +6,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-val Mono = FontFamily.Monospace
+val Mono = FontFamily.Default
 
 val Typography = Typography(
     bodyLarge = TextStyle(
@@ -28,6 +28,7 @@ val EyebrowStyle = TextStyle(
 /** Tabular numerals for counts, IDs and dates. */
 fun monoStyle(size: Int, weight: FontWeight = FontWeight.SemiBold) = TextStyle(
     fontFamily = Mono,
+    fontFeatureSettings = "tnum",
     fontSize = size.sp,
     fontWeight = weight,
     letterSpacing = (-0.3).sp

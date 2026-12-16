@@ -5,9 +5,12 @@ import com.losmi.findmybus.model.Fleet
 
 /** A starting view for a new entry. Hidden sections never discard their values. */
 enum class LogDetail(val key: String, val label: String, val summary: String) {
-    MINIMUM("minimum", "Minimum", "Line, boarding stop, make or model, and size"),
-    RECOMMENDED("recommended", "Recommended", "Also show the garage number"),
+    MINIMUM("minimum", "Minimum", "Line, make or model, and size"),
+    RECOMMENDED("recommended", "Recommended", "Also show garage number and boarding stop"),
     DETAILED("detailed", "Detailed", "Also expand times and exit stop");
+
+    /** An explicit Routes selection stays visible, even with Minimum selected. */
+    fun showStopUpFront(entry: JournalEntry) = this != MINIMUM || entry.boardingStation != null
 
     fun showNumber(entry: JournalEntry) = this != MINIMUM || entry.garageNumber.isNotBlank()
 

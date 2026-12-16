@@ -31,6 +31,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.losmi.findmybus.model.Journal
+import com.losmi.findmybus.model.JournalEntry
+import com.losmi.findmybus.util.LogbookDateRange
+import com.losmi.findmybus.util.LogbookView
+import com.losmi.findmybus.ui.components.Pill
+import com.losmi.findmybus.ui.components.PillRow
 import com.losmi.findmybus.model.InsightPoint
 import com.losmi.findmybus.model.InsightsSummary
 import com.losmi.findmybus.ui.components.ColumnChart
@@ -47,13 +52,31 @@ import com.losmi.findmybus.ui.components.TelemetryIcons
 import com.losmi.findmybus.ui.theme.Tokens
 import com.losmi.findmybus.ui.theme.monoStyle
 import com.losmi.findmybus.util.buildInsightsSummary
+import com.losmi.findmybus.util.normalizeRideDate
 
 @Composable
-fun StatisticsScreen(modifier: Modifier = Modifier, journals: List<Journal>) {
+fun StatisticsScreen(modifier: Modifier = Modifier, journals: List<Journal>, lastSevenDays: Boolean = false) {
     var scopeId by remember(journals.map { it.id }) { mutableStateOf<String?>(null) }
 
-    val entries = remember(journals, scopeId) {
+    val collection = remember(journals, scopeId) {
         if (scopeId == null) journals.flatMap { it.entries } else journals.firstOrNull { it.id == scopeId }?.entries.orEmpty()
+    }
+    val calendar = remember(collection) { TravelInsights.summarizeEntries(collection) }
+    var range by remember(lastSevenDays) { mutableStateOf(if (lastSevenDays) "Last 7 days" else "All time") }
+    val period = calendar.periods.firstOrNull { it.label == range }
+    val entries = remember(collection, range, period) {
+        val filtered = collection.filter { entry ->
+            val date = normalizeRideDate(entry.dateOfSighting) ?: return@filter false
+            when {
+                period == null -> LogbookView.inDateRange(entry, LogbookDateRange.LAST_7_DAYS)
+                range == "All time" -> date <= period.end
+                else -> date in period.start..period.end
+            }
+        }
+        if (filtered.size == collection.size) collection else filtered
+    }
+    val travel = remember(entries, calendar) {
+        if (entries === collection) calendar else TravelInsights.summarizeEntries(entries)
     }
     val summary = remember(entries) { buildInsightsSummary(entries) }
 
@@ -73,6 +96,18 @@ fun StatisticsScreen(modifier: Modifier = Modifier, journals: List<Journal>) {
             Spacer(Modifier.height(16.dp))
         }
 
+        if (collection.isNotEmpty()) {
+            PillRow {
+                listOf("All time", "Last 7 days", "This week", "This month", "This year").forEach { option ->
+                    Pill(option, range == option, { range = option })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        if (range == "All time" && entries.size < collection.size) {
+            Text("Excluded ${countLabel(collection.size - entries.size, "entry", "entries")} with future or invalid dates.",
+                color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+        }
         when {
             journals.isEmpty() -> EmptyState(
                 TelemetryIcons.Stats,
@@ -81,19 +116,20 @@ fun StatisticsScreen(modifier: Modifier = Modifier, journals: List<Journal>) {
             )
             entries.isEmpty() -> EmptyState(
                 TelemetryIcons.Stats,
-                "No entries in this collection",
-                "Pick another collection or log an entry to see its breakdown."
+                "No entries in this selection",
+                "Try a different period or collection."
             )
-            else -> StatsContent(summary, remember(journals, scopeId) { TravelInsights.summarize(journals, scopeId) })
+            else -> StatsContent(summary, travel, collection, range)
         }
         Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun StatsContent(summary: InsightsSummary, travel: TravelSummary) {
-    RideTimeStats(travel)
-    SectionLabel("All logbook entries")
+private fun StatsContent(summary: InsightsSummary, travel: TravelSummary, collection: List<JournalEntry>, range: String) {
+    RideTimeStats(travel, collection, range)
+    PrivateTravelStats(travel)
+    SectionLabel("Logbook · $range")
     AdaptiveChoices { item ->
         MetricTile("Entries", summary.totalLogs.toString(), item, caption = "logged")
         MetricTile("Vehicles", summary.uniqueBuses.toString(), item, caption = "numbered only")
@@ -111,11 +147,9 @@ private fun StatsContent(summary: InsightsSummary, travel: TravelSummary) {
             "${summary.currentStreak}d",
             item,
             caption = "consecutive days",
-            valueColor = if (summary.currentStreak > 1) Tokens.Accent else Color.White
+            valueColor = if (summary.currentStreak > 1) Tokens.Accent else Tokens.Text
         )
     }
-
-    PrivateTravelStats(travel)
 
     if (summary.topLines.isNotEmpty()) {
         SectionLabel("Line choices")
@@ -124,7 +158,7 @@ private fun StatsContent(summary: InsightsSummary, travel: TravelSummary) {
                 Column(item) {
                     Eyebrow("Most logged", color = Tokens.TextMuted)
                     Spacer(Modifier.height(6.dp))
-                    Text("Line ${summary.topLineLabel}", color = Color.White, style = monoStyle(22, FontWeight.Bold))
+                    Text("Line ${summary.topLineLabel}", color = Tokens.Text, style = monoStyle(22, FontWeight.Bold))
                 }
                 Tag("${summary.topLineCount * 100 / summary.totalLogs.coerceAtLeast(1)}% of entries")
             }
@@ -169,9 +203,9 @@ private fun StatsContent(summary: InsightsSummary, travel: TravelSummary) {
 
     SectionLabel("Records")
     Panel(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-        KeyValueRow("Busiest month", summary.busiestMonthLabel, "${summary.busiestMonthCount} entries")
-        KeyValueRow("Top model", summary.topModelLabel, "${summary.topModelCount} entries")
-        KeyValueRow("Longest break", "${summary.longestGapDays} days", "between two entry dates", showDivider = false)
+        KeyValueRow("Busiest month", summary.busiestMonthLabel, countLabel(summary.busiestMonthCount, "entry", "entries"))
+        KeyValueRow("Top model", summary.topModelLabel, countLabel(summary.topModelCount, "entry", "entries"))
+        KeyValueRow("Longest break", countLabel(summary.longestGapDays, "day"), "between two entry dates", showDivider = false)
     }
 }
 
@@ -192,12 +226,13 @@ private fun shortMonth(label: String): String =
 @Composable
 private fun PrivateTravelStats(data: TravelSummary) {
     var exact by remember { mutableStateOf(false) }
-    var allStops by remember { mutableStateOf(false) }
+    var stopView by remember { mutableStateOf("Visits") }
+    var allStops by remember(stopView, data) { mutableStateOf(false) }
     val days = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
-    SectionLabel("Your travel · All time")
+    SectionLabel("Your travel")
     Panel {
-        Text(data.rides.toString() + " rides · " + data.sightings + " sightings · " + data.unknown + " unknown", color = Tokens.Text)
+        Text("${countLabel(data.rides, "ride")} · ${countLabel(data.sightings, "sighting")} · ${data.unknown} unknown", color = Tokens.Text)
         if (data.unknown > 0) {
             Text("Only rides count below. To classify older entries, filter Unknown in Logbook and open the collection menu.",
                 color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
@@ -246,22 +281,38 @@ private fun PrivateTravelStats(data: TravelSummary) {
 
     SectionLabel("Most visited stations")
     Panel {
-        Text(data.withStations.toString() + " rides with stations · " + (data.rides - data.withStations) + " unknown", color = Tokens.Text)
+        Text(countLabel(data.withStations, "ride") + " with stations · " + (data.rides - data.withStations) + " unknown", color = Tokens.Text)
         Text(data.boarded.toString() + " boarding · " + data.exited + " exit · each stop counted once per ride",
             color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
-        val limit = if (allStops) data.stations.size else 5
-        data.stations.take(limit).forEach { station ->
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(station.label, color = Tokens.Text)
-                    Text(station.stationId + " · " + station.boardings + " on · " + station.exits + " off",
-                        color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
-                }
-                Text(station.visits.toString(), color = Tokens.Accent, style = monoStyle(16, FontWeight.Bold))
+        Spacer(Modifier.height(8.dp))
+        PillRow {
+            listOf("Visits", "Boarding", "Exit", "Pairs").forEach { label ->
+                Pill(label, stopView == label, { stopView = label })
             }
         }
-        if (data.stations.size > 5) TextButton(onClick = { allStops = !allStops }) {
-            Text(if (allStops) "Show top five" else "Show all " + data.stations.size + " stations")
+        val ranked = remember(data, stopView) {
+            if (stopView == "Pairs") data.stationPairs.map { it.label to it.rides }
+            else data.stations.map { station ->
+                val count = when (stopView) {
+                    "Boarding" -> station.boardings
+                    "Exit" -> station.exits
+                    else -> station.visits
+                }
+                station.label to count
+            }.filter { it.second > 0 }.sortedByDescending { it.second }
+        }
+        if (ranked.isEmpty()) Text(
+            if (stopView == "Pairs") "Record both stops on a ride to see frequent journeys." else "No stops recorded for this selection.",
+            color = Tokens.TextMuted, modifier = Modifier.padding(top = 12.dp)
+        )
+        ranked.take(if (allStops) ranked.size else 5).forEach { (name, count) ->
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(name, color = Tokens.Text, modifier = Modifier.weight(1f))
+                Text("${count}×", color = Tokens.Accent, style = monoStyle(16, FontWeight.Bold))
+            }
+        }
+        if (ranked.size > 5) TextButton(onClick = { allStops = !allStops }) {
+            Text(if (allStops) "Show top five" else "Show all " + ranked.size)
         }
     }
 }

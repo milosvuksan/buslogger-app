@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +73,8 @@ fun AddEntryDialog(
     EntryDialog(initial, onDismiss, onConfirm, null, journals, initialJournalId)
 }
 
+internal val LocalEntryDeleted = compositionLocalOf<(EntryEditTarget) -> Unit> { {} }
+
 /** Pin both the collection and the original record while sync can change the list. */
 internal data class EntryEditTarget(val journalId: String, val original: JournalEntry) {
     fun updatedJournals(journals: List<Journal>, replacement: JournalEntry?): List<Journal>? {
@@ -92,6 +95,7 @@ internal fun EditEntryDialog(
     onSaved: (JournalEntry?) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val deleted = LocalEntryDeleted.current
     fun commitEdit(replacement: JournalEntry?) {
         val updated = target.updatedJournals(journals, replacement)
         if (updated == null) {
@@ -101,7 +105,8 @@ internal fun EditEntryDialog(
         if (!onSave(updated)) return
         onSaved(replacement)
         onDismiss()
-        Toast.makeText(context, if (replacement == null) "Entry deleted" else "Entry updated", Toast.LENGTH_SHORT).show()
+        if (replacement == null) deleted(target)
+        else Toast.makeText(context, "Entry updated", Toast.LENGTH_SHORT).show()
     }
     if (closing) CloseLogDialog(target.original, onDismiss, ::commitEdit)
     else EntryDialog(target.original, onDismiss, { value, _ -> commitEdit(value) }, { commitEdit(null) }, journals, target.journalId)
@@ -154,6 +159,7 @@ private fun EntryDialog(
     val showSize = !train && mode != "tram"
     val detail = remember { LogDetail.of(networks.logDetail) }
     var showNumber by remember { mutableStateOf(detail.showNumber(initial)) }
+    val stopUpFront = !editing && detail.showStopUpFront(initial)
     val numberFocus = remember { FocusRequester() }
     var requestNumberFocus by remember { mutableStateOf(false) }
     var showTiming by remember { mutableStateOf(if (editing) detail.showJourney(initial) else detail == LogDetail.DETAILED) }
@@ -182,6 +188,12 @@ private fun EntryDialog(
         routeId = next.routeId
         suggestedLine = null
     }
+    val entryLabel = when (initial.entryKind) {
+        "sighting" -> "sighting"
+        "ride" -> "ride"
+        else -> "entry"
+    }
+    var convert by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val normalizedDay = remember(date) { normalizeRideDate(date) }
     val day = normalizedDay ?: initial.dateOfSighting.takeIf { editing && it == date }
@@ -190,9 +202,8 @@ private fun EntryDialog(
     val allowOpen = canKeepOpen(kind, day, clock, end, exit, initial.dateOfSighting, initial.takeIf { editing })
     var keepOpen by remember { mutableStateOf(!editing || initial.isOpen) }
     val earlierExit = !clock.isNullOrEmpty() && !end.isNullOrEmpty() && end < clock
-    var exitNextDay by remember { mutableStateOf(initial.exitNextDay && earlierExit) }
-    LaunchedEffect(earlierExit) {
-        if (!earlierExit) exitNextDay = false
+    var exitNextDay by remember(day, clock, end) {
+        mutableStateOf(initial.hasConfirmedOvernight(day, clock, end))
     }
 
     fun switch(nextCity: String, nextMode: String) {
@@ -243,6 +254,9 @@ private fun EntryDialog(
                                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    if (editing) IconButton(onClick = { deleting = true }) {
+                        Icon(Icons.Filled.Delete, "Delete $entryLabel", tint = Tokens.Danger)
+                    }
                     Button(
                         modifier = Modifier.heightIn(min = 48.dp),
                         enabled = validTarget && identified && day != null && clock != null && end != null,
@@ -281,7 +295,9 @@ private fun EntryDialog(
                     if (!validTarget) Text("Choose an available collection for this city.", color = Tokens.Danger)
                     PillRow {
                         Pill("Ride", kind == "ride", { kind = "ride" })
-                        Pill("Sighting", kind == "sighting", { kind = "sighting" })
+                        Pill("Sighting", kind == "sighting", {
+                            if (initial.isOpen && kind != "sighting") convert = true else kind = "sighting"
+                        })
                         if (editing) Pill("Unknown", kind == "unknown", { kind = "unknown" })
                     }
                     if (!identified) {
@@ -356,7 +372,7 @@ private fun EntryDialog(
                                 style = MaterialTheme.typography.bodyMedium)
                         }
                     }
-                    if (!editing) {
+                    if (stopUpFront) {
                         StationSelector(boardingEndpoint, line, boarding, exit, city, mode) { boarding = it }
                         if (boarding == null) ClosestStations(city, mode, line) { boarding = it }
                     }
@@ -466,8 +482,9 @@ private fun EntryDialog(
                                 }
                             }
                         }
-                        if (editing) {
+                        if (!stopUpFront) {
                             StationSelector(boardingEndpoint, line, boarding, exit, city, mode) { boarding = it }
+                            if (!editing && boarding == null) ClosestStations(city, mode, line) { boarding = it }
                         }
                         if (kind != "sighting" || exit != null) {
                             StationSelector(StationEndpoint.EXIT, line, exit, boarding, city, mode) { exit = it }
@@ -504,7 +521,6 @@ private fun EntryDialog(
                         Text("Collection", style = MaterialTheme.typography.labelMedium)
                         CollectionChoice(eligible, journalId, city) { journalId = it }
                     }
-                    if (editing) TextButton(onClick = { deleting = true }) { Text("Delete entry", color = Tokens.Danger) }
                 }
             }
         }
@@ -526,12 +542,21 @@ private fun EntryDialog(
             dismissButton = { TextButton(onClick = { suggestedLine = null }) { Text("Keep line") } })
     }
 
+    if (convert) {
+        AlertDialog(
+            onDismissRequest = { convert = false },
+            title = { Text("Change this open ride to a sighting?") },
+            text = { Text("Saving will end the open ride and remove it from ride statistics.") },
+            confirmButton = { TextButton(onClick = { kind = "sighting"; convert = false }) { Text("Change to sighting") } },
+            dismissButton = { TextButton(onClick = { convert = false }) { Text("Keep ride") } }
+        )
+    }
     if (deleting && onDelete != null) {
         AlertDialog(
             onDismissRequest = { deleting = false },
-            title = { Text("Delete entry?") },
-            text = { Text("Remove this entry on $date from this collection?") },
-            confirmButton = { TextButton(onClick = onDelete) { Text("Delete", color = Tokens.Danger) } },
+            title = { Text("Delete $entryLabel?") },
+            text = { Text("Remove ${initial.logHeading} on ${initial.dateOfSighting} from $collection?") },
+            confirmButton = { TextButton(onClick = onDelete) { Text("Delete $entryLabel", color = Tokens.Danger) } },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } }
         )
     }

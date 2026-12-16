@@ -1,42 +1,36 @@
 package com.losmi.findmybus.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-/** Design tokens shared with losmi.rs: GitHub-dark surfaces, royal blue primary, teal accent. */
-object Tokens {
-    val Bg = Color(0xFF0D1117)
-    val BgDeep = Color(0xFF0A0E14)
-    val Surface = Color(0xFF161B22)
-    val SurfaceAlt = Color(0xFF1A1F26)
-    val Border = Color(0xFF30363D)
-    val BorderMuted = Color(0xFF21262D)
+/** Colors from the web and phone previews. Use Primary for fills and PrimaryLight for text. */
+class BusPalette(val dark: Boolean) {
+    val Bg = if (dark) Color(0xFF0D1117) else Color(0xFFF5F7FB)
+    val Surface = if (dark) Color(0xFF161B22) else Color.White
+    val BgDeep = Surface
+    val SurfaceAlt = if (dark) Color(0xFF202A39) else Color(0xFFEFF4FC)
+    val Border = if (dark) Color(0xFF3B4655) else Color(0xFFCCD6E4)
+    val BorderMuted = if (dark) Color(0xFF2A323E) else Color(0xFFE1E6EF)
 
-    val Text = Color(0xFFE6E6E6)
-    val TextSoft = Color(0xFFB0B8C4)
-    val TextMuted = Color(0xFF8B949E)
-    val Eyebrow = Color(0xFF9EB3FF)
+    val Text = if (dark) Color(0xFFF1F4F9) else Color(0xFF13233E)
+    val TextSoft = if (dark) Color(0xFFBFCBDE) else Color(0xFF344A6A)
+    val TextMuted = if (dark) Color(0xFFA5B0BF) else Color(0xFF586880)
+    val Primary = if (dark) Color(0xFF385ED0) else Color(0xFF315CCA)
+    val PrimaryLight = if (dark) Color(0xFF93ACFF) else Color(0xFF245BDE)
+    val Eyebrow = PrimaryLight
+    val Accent = if (dark) Color(0xFF6CE0BC) else Color(0xFF0B7259)
+    val Success = Accent
+    val Warning = if (dark) Color(0xFFF0BE57) else Color(0xFF915400)
+    val Danger = if (dark) Color(0xFFFF948C) else Color(0xFFB0232A)
 
-    val Primary = Color(0xFF4169E1)
-    val PrimaryLight = Color(0xFF6B8AFF)
-    val Accent = Color(0xFF19A6B3)
-    val Success = Color(0xFF3FB950)
-    val Warning = Color(0xFFD29922)
-    val Danger = Color(0xFFF85149)
-
-    val PrimaryGradient = Brush.linearGradient(listOf(Primary, PrimaryLight))
-    val IconGradient = Brush.linearGradient(listOf(Primary, Accent))
-    val HeaderLine = Brush.horizontalGradient(listOf(Primary, PrimaryLight))
-
-    /** Ordered series palette for charts; blue → teal family first so single-series charts stay on brand. */
-    val Series = listOf(
-        Primary,
-        Accent,
-        PrimaryLight,
-        Color(0xFF56D4DD),
-        Color(0xFF8B9CF7),
-        Color(0xFF2F8F9D),
-        Color(0xFFB0B8C4),
-        Color(0xFF5A6B8C)
-    )
+    val PrimaryGradient = Brush.horizontalGradient(listOf(Primary, Primary))
+    val IconGradient = PrimaryGradient
+    val HeaderLine = Brush.horizontalGradient(listOf(Color(0xFF4169E1), PrimaryLight))
+    val Series = listOf(Primary, Accent, PrimaryLight, Color(0xFF399BB1),
+        Color(0xFF8576C9), Color(0xFF2F8F9D), TextMuted, Color(0xFF5A6B8C))
 }
+
+internal val LocalPalette = staticCompositionLocalOf { BusPalette(true) }
+val Tokens: BusPalette @Composable get() = LocalPalette.current

@@ -39,6 +39,21 @@ class OpenLogsTest {
         assertNull(targets.first().updatedJournals(result, replacement))
     }
 
+    @Test fun overnightIsNeverAssumedForYesterdayAndOnlyTheOriginalTimesRetainConfirmation() {
+        val day = ride.dateOfSighting
+        val start = ride.timeOfSighting
+        val end = "00:10:00"
+        assertTrue(ride.isOvernightExit("2027-01-01", end))
+        assertFalse(ride.hasConfirmedOvernight(day, start, end))
+        val closed = ride.copy(isOpen = false, exitTime = end)
+        assertFalse(closed.hasConfirmedOvernight(day, start, end))
+        val confirmed = closed.copy(exitNextDay = true)
+        assertTrue(confirmed.hasConfirmedOvernight(day, start, end))
+        assertFalse(confirmed.hasConfirmedOvernight(day, start, "00:12:00"))
+        assertFalse(confirmed.hasConfirmedOvernight(day, "23:35:00", end))
+        assertFalse(confirmed.hasConfirmedOvernight("2027-01-01", start, end))
+    }
+
     @Test fun overnightRequiresConsecutiveDatesAndEarlierClock() {
         assertTrue(ride.isOvernightExit("2027-01-01", "00:07:00"))
         assertFalse(ride.isOvernightExit("2027-01-01", "23:57:00"))

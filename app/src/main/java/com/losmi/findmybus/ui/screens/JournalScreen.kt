@@ -125,6 +125,7 @@ internal fun JournalScreen(
     journals: List<Journal>,
     defaultJournalId: String?,
     onRequestAddEntry: (String?) -> Unit,
+    onCollection: (String?) -> Unit,
     onSave: (List<Journal>) -> Boolean,
     onDataChanged: () -> Unit
 ) {
@@ -136,6 +137,7 @@ internal fun JournalScreen(
     val shown = visible.firstOrNull { it.id == selectedId }
         ?: visible.firstOrNull { it.id == defaultJournalId } ?: visible.firstOrNull()
     val selectedJournal = journals.firstOrNull { it.id == shown?.id }
+    androidx.compose.runtime.LaunchedEffect(selectedJournal?.id) { onCollection(selectedJournal?.id) }
     var reassign by remember(selectedJournal) { mutableStateOf(false) }
     var export by remember(selectedJournal) { mutableStateOf(false) }
     var exportSource by remember { mutableStateOf<Journal?>(null) }
@@ -224,12 +226,6 @@ internal fun JournalScreen(
                         }
                     }
                 }
-                IconSquare(
-                    Icons.Filled.Add,
-                    contentDescription = "Log an entry",
-                    onClick = { if (visible.isEmpty()) showCreateDialog = true else onRequestAddEntry(selectedJournal?.id) },
-                    filled = true
-                )
             }
         }
 

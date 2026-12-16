@@ -32,12 +32,12 @@ import com.losmi.findmybus.model.BusFilterState
 import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.LoggedFilter
 
-private val DarkSurface = Tokens.Surface
-private val AccentBlue = Tokens.Primary
-private val AccentOrange = Tokens.PrimaryLight
-private val CardBg = Tokens.SurfaceAlt
-private val ChipSelectedBg = Tokens.Primary
-private val ChipUnselectedBg = Tokens.Bg
+private val DarkSurface: Color @Composable get() = Tokens.Surface
+private val AccentBlue: Color @Composable get() = Tokens.Primary
+private val AccentOrange: Color @Composable get() = Tokens.PrimaryLight
+private val CardBg: Color @Composable get() = Tokens.SurfaceAlt
+private val ChipSelectedBg: Color @Composable get() = Tokens.Primary
+private val ChipUnselectedBg: Color @Composable get() = Tokens.Bg
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
@@ -96,7 +96,7 @@ fun BusFilterBottomSheet(
             ) {
                 Text(
                     "Filters",
-                    color = Color.White,
+                    color = Tokens.Text,
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,7 +110,7 @@ fun BusFilterBottomSheet(
                         }
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, "Close", tint = Color.White)
+                        Icon(Icons.Filled.Close, "Close", tint = Tokens.Text)
                     }
                 }
             }
@@ -118,7 +118,7 @@ fun BusFilterBottomSheet(
             if (filterState.activeFilterCount > 0) {
                 Text(
                     "${filterState.activeFilterCount} active filter${if (filterState.activeFilterCount > 1) "s" else ""}",
-                    color = AccentBlue,
+                    color = Tokens.PrimaryLight,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
@@ -133,7 +133,7 @@ fun BusFilterBottomSheet(
                 onValueChange = { onFilterChange(filterState.copy(searchQuery = it)) },
                 placeholder = { Text("Search by garage, line, or name...", color = Tokens.TextMuted) },
                 modifier = Modifier.fillMaxWidth(),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Tokens.Text),
                 shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = AccentBlue,
@@ -185,7 +185,7 @@ fun BusFilterBottomSheet(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         "${filterState.selectedLines.size} line${if (filterState.selectedLines.size > 1) "s" else ""} selected",
-                        color = AccentBlue,
+                        color = Tokens.PrimaryLight,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -255,7 +255,7 @@ fun BusFilterBottomSheet(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     "Filter by distance",
-                                    color = Color.White,
+                                    color = Tokens.Text,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -280,7 +280,7 @@ fun BusFilterBottomSheet(
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 stringResource(R.string.proximity_radius_km, filterState.proximityRadiusKm),
-                                color = AccentBlue,
+                                color = Tokens.PrimaryLight,
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
                             )
                             Slider(
@@ -358,7 +358,7 @@ fun BusFilterBottomSheet(
                                 )
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Exclude all journals", color = Color.White, fontWeight = FontWeight.Medium)
+                            Text("Exclude all journals", color = Tokens.Text, fontWeight = FontWeight.Medium)
                         }
 
                         if (!filterState.excludeAllJournals) {
@@ -393,7 +393,7 @@ fun BusFilterBottomSheet(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Column {
-                                        Text(journal.name, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                                        Text(journal.name, color = Tokens.Text, style = MaterialTheme.typography.bodyMedium)
                                         Text(
                                             "${journal.entries.size} entr${if (journal.entries.size == 1) "y" else "ies"}",
                                             color = Tokens.TextMuted,
@@ -436,7 +436,7 @@ fun BusFilterBottomSheet(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         "${filterState.selectedModels.size} model${if (filterState.selectedModels.size > 1) "s" else ""} selected",
-                        color = AccentBlue,
+                        color = Tokens.PrimaryLight,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -471,7 +471,7 @@ fun BusFilterBottomSheet(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         "${filterState.selectedSizes.size} size${if (filterState.selectedSizes.size > 1) "s" else ""} selected",
-                        color = AccentBlue,
+                        color = Tokens.PrimaryLight,
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

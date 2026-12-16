@@ -8,6 +8,34 @@ import androidx.compose.ui.unit.dp
 
 /** Small line-art icons the core Material set lacks. All are 24×24 and tinted by the caller. */
 object TelemetryIcons {
+    val Sun by lazy {
+        icon("Sun") {
+            moveTo(8f, 12f); arcToRelative(4f, 4f, 0f, true, true, 8f, 0f)
+            arcToRelative(4f, 4f, 0f, true, true, -8f, 0f); close()
+            moveTo(12f, 2f); verticalLineTo(4f); moveTo(12f, 20f); verticalLineTo(22f)
+            moveTo(2f, 12f); horizontalLineTo(4f); moveTo(20f, 12f); horizontalLineTo(22f)
+            moveTo(5f, 5f); lineTo(6.5f, 6.5f); moveTo(17.5f, 17.5f); lineTo(19f, 19f)
+            moveTo(5f, 19f); lineTo(6.5f, 17.5f); moveTo(17.5f, 6.5f); lineTo(19f, 5f)
+        }
+    }
+
+    val Moon by lazy {
+        icon("Moon") {
+            moveTo(10f, 3f)
+            arcToRelative(9f, 9f, 0f, true, false, 11f, 11f)
+            arcToRelative(8f, 8f, 0f, false, true, -11f, -11f); close()
+        }
+    }
+
+    val Book by lazy {
+        icon("Book") {
+            moveTo(12f, 6f); lineTo(8f, 4f); horizontalLineTo(2f); verticalLineTo(18f)
+            horizontalLineTo(8f); lineTo(12f, 20f); lineTo(16f, 18f); horizontalLineTo(22f)
+            verticalLineTo(4f); horizontalLineTo(16f); close()
+            moveTo(12f, 6f); verticalLineTo(20f)
+        }
+    }
+
     val Dashboard: ImageVector by lazy {
         icon("Dashboard") {
             moveTo(4f, 4f); horizontalLineTo(10f); verticalLineTo(12f); horizontalLineTo(4f); close()
