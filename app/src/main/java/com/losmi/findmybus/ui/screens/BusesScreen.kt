@@ -1,5 +1,6 @@
 package com.losmi.findmybus.ui.screens
 
+import com.losmi.findmybus.util.sightingSortKey
 import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -309,12 +310,14 @@ fun BusesScreen(
         val bus = addToJournalBus!!
         AddEntryDialog(
             onDismiss = { showAddToJournalDialog = false; addToJournalBus = null; selectedJournalIdForAdd = null },
-            onConfirm = { entry ->
-                val jList = repo.loadJournals().toMutableList()
-                val idx = jList.indexOfFirst { it.id == selectedJournalIdForAdd }
+            journals = journals, initialJournalId = selectedJournalIdForAdd.orEmpty(),
+            onConfirm = { entry, targetId ->
+                val snapshot = repo.snapshot()
+                val jList = snapshot.journals.toMutableList()
+                val idx = jList.indexOfFirst { it.id == targetId }
                 if (idx >= 0) {
                     jList[idx] = jList[idx].copy(entries = jList[idx].entries + entry)
-                    repo.saveJournals(jList)
+                    if (!repo.saveJournals(snapshot, jList)) return@AddEntryDialog
                     journals = jList
                     Toast.makeText(ctx, "Added to journal", Toast.LENGTH_SHORT).show()
                 }
@@ -343,7 +346,7 @@ fun BusListItem(
     val loggedEntry = remember(journals, sanitizedGarage) {
         journals.flatMap { it.entries }
             .filter { it.garageNumber == sanitizedGarage }
-            .maxByOrNull { it.dateOfSighting }
+            .maxByOrNull { it.sightingSortKey }
     }
 
     Row(
