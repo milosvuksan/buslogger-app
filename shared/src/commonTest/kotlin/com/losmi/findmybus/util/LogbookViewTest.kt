@@ -36,6 +36,17 @@ class LogbookViewTest {
     }
 
     @Test
+    fun rangesMatchActivityChartIncludingTodayAndExcludingFutureDates() {
+        val today = "2024-03-01"
+        val rides = listOf("2024-02-23", "2024-02-24", "2024-02-29", today, "2024-03-02", "invalid")
+            .map { JournalEntry(garageNumber = "1", dateOfSighting = it) }
+        val week = rides.filter { LogbookView.inDateRange(it, LogbookDateRange.LAST_7_DAYS, today) }
+        assertEquals(listOf("2024-02-24", "2024-02-29", today), week.map { it.dateOfSighting })
+        assertEquals(buildDailyActivity(rides, 7, today).sumOf { it.value }, week.size)
+        assertTrue(rides.all { LogbookView.inDateRange(it, LogbookDateRange.ALL, today) })
+    }
+
+    @Test
     fun filtersByDateRange() {
         val recent = JournalEntry(garageNumber = "1", dateOfSighting = "2026-02-25")
         val old = JournalEntry(garageNumber = "1", dateOfSighting = "2025-01-01")

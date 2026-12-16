@@ -1,5 +1,6 @@
 package com.losmi.findmybus.util
 
+import com.losmi.findmybus.model.Fleet
 import com.losmi.findmybus.model.HomeStats
 import com.losmi.findmybus.model.InsightPoint
 import com.losmi.findmybus.model.InsightsSummary
@@ -11,11 +12,12 @@ import kotlinx.datetime.plus
 
 fun buildHomeStats(entries: List<JournalEntry>, fleetSizeEstimate: Int = 450): HomeStats {
     val totalLogs = entries.size
-    val uniqueBuses = entries.map { it.garageNumber }.filter { it.isNotBlank() }.distinct().size
-    val uniqueLines = entries.map { it.lineNumber }.filter { it.isNotBlank() }.distinct().size
+    val numbered = entries.map { it.vehicleKey }.filter { it.isNotBlank() }
+    val uniqueBuses = numbered.distinct().size
+    val uniqueLines = entries.map { it.lineKey }.filter { it.isNotBlank() }.distinct().size
     val currentStreak = calculateCurrentStreak(entries)
-    val repeatRatePercent = if (totalLogs == 0) 0 else (((totalLogs - uniqueBuses).coerceAtLeast(0)).toDouble() / totalLogs * 100).toInt()
-    val coveragePercent = if (fleetSizeEstimate <= 0) 0 else ((uniqueBuses.toDouble() / fleetSizeEstimate) * 100).toInt().coerceIn(0, 100)
+    val repeatRatePercent = if (numbered.isEmpty()) 0 else ((numbered.size - uniqueBuses) * 100L / numbered.size).toInt()
+    val coveragePercent = if (fleetSizeEstimate <= 0 || entries.any { it.networkId != "novi_sad" }) 0 else ((uniqueBuses.toDouble() / fleetSizeEstimate) * 100).toInt().coerceIn(0, 100)
     val busiestMonth = entries.mapNotNull { parseIsoDateOrNull(it.dateOfSighting) }
         .groupingBy(::monthLabel)
         .eachCount()
@@ -35,13 +37,14 @@ fun buildHomeStats(entries: List<JournalEntry>, fleetSizeEstimate: Int = 450): H
 
 fun buildInsightsSummary(entries: List<JournalEntry>): InsightsSummary {
     val totalLogs = entries.size
-    val uniqueBuses = entries.map { it.garageNumber }.filter { it.isNotBlank() }.distinct().size
+    val numbered = entries.map { it.vehicleKey }.filter { it.isNotBlank() }
+    val uniqueBuses = numbered.distinct().size
     val currentStreak = calculateCurrentStreak(entries)
-    val repeatRatePercent = if (totalLogs == 0) 0 else (((totalLogs - uniqueBuses).coerceAtLeast(0)).toDouble() / totalLogs * 100).toInt()
+    val repeatRatePercent = if (numbered.isEmpty()) 0 else ((numbered.size - uniqueBuses) * 100L / numbered.size).toInt()
     val singleBuses = entries.count { it.busSize.equals("Single", ignoreCase = true) }
     val doubleBuses = entries.count { it.busSize.equals("Double", ignoreCase = true) }
 
-    val topLines = entries.mapNotNull { it.lineNumber.takeIf(String::isNotBlank) }
+    val topLines = entries.mapNotNull { it.lineKey.takeIf(String::isNotBlank) }
         .groupingBy { it }
         .eachCount()
         .toList()
@@ -49,7 +52,12 @@ fun buildInsightsSummary(entries: List<JournalEntry>): InsightsSummary {
         .take(6)
         .map { InsightPoint(it.first, it.second) }
 
-    val topModels = entries.map { it.busModel.ifBlank { getBusModelFromGarage(it.garageNumber) } }
+    val topModels = entries.map { entry ->
+        entry.busModel.trim().ifBlank {
+            if (entry.networkId == "novi_sad") getBusModelFromGarage(entry.garageNumber)
+            else Fleet.lookup(entry.mode, entry.garageNumber, entry.operatorId)?.model ?: "Unknown"
+        }
+    }
         .filter { it.isNotBlank() }
         .groupingBy { it }
         .eachCount()
@@ -58,7 +66,9 @@ fun buildInsightsSummary(entries: List<JournalEntry>): InsightsSummary {
         .take(6)
         .map { InsightPoint(it.first, it.second) }
 
-    val garageRanges = entries.map { getGarageRange(it.garageNumber) }
+    val garageRanges = entries.filter { it.vehicleKey.isNotBlank() }.map {
+        if (it.networkId == "novi_sad") getGarageRange(it.garageNumber) else "BG · ${Fleet.modeLabel(it.mode)}"
+    }
         .groupingBy { it }
         .eachCount()
         .toList()
@@ -97,7 +107,10 @@ fun buildInsightsSummary(entries: List<JournalEntry>): InsightsSummary {
         topModels = topModels,
         garageRanges = garageRanges,
         weekdayActivity = weekdayActivity,
-        monthlyActivity = monthlyActivity
+        monthlyActivity = monthlyActivity,
+        sizeCounts = entries.filter { it.mode != "bg_voz" && it.mode != "tram" }
+            .groupingBy { it.busSize.trim().ifEmpty { "Unknown" } }.eachCount()
+            .map { InsightPoint(it.key, it.value) }.sortedByDescending { it.value }
     )
 }
 
@@ -127,8 +140,8 @@ fun countNewBuses(entries: List<JournalEntry>, days: Int, today: String = curren
     val end = parseIsoDateOrNull(today.take(10)) ?: return 0
     if (days <= 0) return 0
     val start = end.minus(days - 1, DateTimeUnit.DAY)
-    return entries.filter { it.garageNumber.isNotBlank() }
-        .mapNotNull { entry -> parseIsoDateOrNull(entry.dateOfSighting.take(10))?.let { entry.garageNumber to it } }
+    return entries.filter { it.vehicleKey.isNotBlank() }
+        .mapNotNull { entry -> parseIsoDateOrNull(entry.dateOfSighting.take(10))?.let { entry.vehicleKey to it } }
         .groupBy({ it.first }, { it.second })
         .count { (_, dates) -> dates.min() in start..end }
 }

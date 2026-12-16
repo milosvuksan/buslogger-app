@@ -12,7 +12,8 @@ object JournalMerge {
 
     /** Folds [source] into [target], keeping the target's id and name. */
     fun mergeJournal(target: Journal, source: Journal): Journal =
-        target.copy(entries = mergeEntries(target.entries, source.entries))
+        target.copy(entries = mergeEntries(target.entries, source.entries),
+            networkId = if (target.networkId == source.networkId) target.networkId else "")
 
     /** Merges the journal with [sourceId] into the one with [targetId] and drops the source journal. */
     fun mergeJournals(journals: List<Journal>, sourceId: String, targetId: String): List<Journal> {
@@ -45,9 +46,9 @@ object JournalMerge {
             val entries = incoming.entries.filterNot { it.id in deletedEntryIds }
             val index = merged.indexOfFirst { it.id == incoming.id }
                 .takeIf { it >= 0 }
-                ?: merged.indexOfFirst { it.name.trim().equals(incoming.name.trim(), ignoreCase = true) }
+                ?: merged.indexOfFirst { it.networkId == incoming.networkId && it.name.trim().equals(incoming.name.trim(), ignoreCase = true) }
             when {
-                index >= 0 -> merged[index] = merged[index].copy(entries = mergeEntries(merged[index].entries, entries))
+                index >= 0 -> merged[index] = mergeJournal(merged[index], incoming.copy(entries = entries))
                 incoming.id in deletedJournalIds -> {
                     // The journal was deleted elsewhere; only recreate it if it still holds unsynced logs.
                     if (entries.isNotEmpty()) merged += incoming.copy(id = newId(), entries = entries)

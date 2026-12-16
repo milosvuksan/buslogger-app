@@ -20,13 +20,13 @@ fun applyBusFilter(
     userLat: Double? = null,
     userLon: Double? = null
 ): List<BusInfo> {
-    val loggedGarageNumbers = journals.flatMap { journal -> journal.entries.map { it.garageNumber } }.toSet()
+    val loggedGarageNumbers = journals.flatMap { journal -> journal.entries.filter { it.networkId == "novi_sad" }.map { it.garageNumber } }.toSet()
 
     val excludedGarageNumbers = if (filter.excludeAllJournals) {
         loggedGarageNumbers
     } else {
         journals.filter { it.id in filter.excludeJournalIds }
-            .flatMap { journal -> journal.entries.map { it.garageNumber } }
+            .flatMap { journal -> journal.entries.filter { it.networkId == "novi_sad" }.map { it.garageNumber } }
             .toSet()
     }
 

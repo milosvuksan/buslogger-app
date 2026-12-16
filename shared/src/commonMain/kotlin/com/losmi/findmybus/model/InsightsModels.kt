@@ -23,7 +23,8 @@ data class InsightsSummary(
     val topModels: List<InsightPoint>,
     val garageRanges: List<InsightPoint>,
     val weekdayActivity: List<InsightPoint>,
-    val monthlyActivity: List<InsightPoint>
+    val monthlyActivity: List<InsightPoint>,
+    val sizeCounts: List<InsightPoint> = emptyList()
 )
 
 data class HomeStats(
