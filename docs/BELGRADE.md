@@ -6,11 +6,11 @@ Choose Novi Sad, Belgrade or both. Existing collections stay mixed and older ent
 - The preferred mode applies to new Belgrade entries. A map selection can supply the line, direction and station. A city can be hidden without deleting data or withdrawing publication.
 - BG Voz defaults to Srbijavoz and RVR 412/416. Both physical markings and the train service number are optional. A trip without markings counts toward Belgrade and rail activity, lines and duration. It contributes no vehicle or repeat count.
 - Public profiles have a separate city selection. Legacy public profiles start with Novi Sad alone. The server filters by consent before counting. Stations, private journey times, service numbers and entry classifications stay out of Community.
-- Novi Sad has optional NSmart lookups. Belgrade maps, selection and logging work offline. Belgrade vehicle lookup is disabled pending authorized, fresh vehicle data with verified identifiers for each mode.
+- Both cities support offline maps, stop selection and logging. The apps use a foreground location fix for nearby stops.
 
 ## Catalog dated 13 December 2026
 
-The [source inventory and attribution](../transit/belgrade/README.md) and [generation report](../transit/belgrade/report.json) cover the two official surface feeds, supplements, hashes and exceptions. The 533 surface route records plus Vrabac and four BG Voz corridors yield 538 choices, 5,566 stops and 912 variants. There are 901 simplified paths. The remaining 11 variants have selectable stops only. Twelve stop locations are approximate. Keep suffixes like `860S` and `860Š` distinct.
+The [source inventory and attribution](../mobileAssets/README.md#sources) and [generation report](https://github.com/milosvuksan/buslogger/blob/main/transit/belgrade/report.json) cover the two official surface feeds, supplements, hashes and exceptions. The 533 surface route records plus Vrabac and four BG Voz corridors yield 538 choices, 5,566 stops and 912 variants. There are 901 simplified paths. The remaining 11 variants have selectable stops only. Twelve stop locations are approximate. Keep suffixes like `860S` and `860Š` distinct.
 
 The rail station lists adapt the earlier timetable to the [four published corridors](https://srbijavoz.rs/novi-red-voznje-srbijavoza-stupa-na-snagu/). Stops vary by train. Check current operator notices for travel. The catalog records services for journaling, including those affected by works or suspensions.
 
@@ -34,6 +34,4 @@ The [city transport rules, article 31](https://www.bgprevoz.rs/storage/dokumenti
 | Banbus | Bus | 23001 | AKIA |
 | Lasta | Bus | 77811 | Otokar Territo U |
 
-The offline snapshot contains 15 vehicle mappings. Observed numbers remain strings. Only the listed aliases collapse to a single vehicle. Unknown numbers, leading zeros and manual corrections are supported. There is no verified complete roster, historical validity interval, operator-wide prefix rule or reliable Belgrade fleet percentage. Review each change against dated evidence before updating `scripts/build_fleet.py` in the parent project. Regenerate the client and server lookups together.
-
-See [rollout and rollback](https://github.com/milosvuksan/buslogger/blob/main/docs/NETWORK-ROLLOUT.md) for release order. In a standalone export run the publisher from the export root. Source regeneration and platform tests use the parent repository.
+The offline snapshot contains 15 vehicle mappings. Observed numbers remain strings. Only the listed aliases collapse to a single vehicle. Unknown numbers, leading zeros and manual corrections are supported. There is no verified complete roster, historical validity interval, operator-wide prefix rule or reliable Belgrade fleet percentage.

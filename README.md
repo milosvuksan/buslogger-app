@@ -2,7 +2,9 @@
 
 **A personal transit journal for Novi Sad and Belgrade.** Record the bus you spotted, the ride you took, or a whole year of commutes. Browse routes and stations offline. Sign in only if you want to sync.
 
-[Android](#android) · [iOS](#ios) · [How to log a ride](#on-the-bus) · [Web app and backend](https://github.com/milosvuksan/buslogger) · [Project page](https://losmi.rs/projects/app/fmb)
+[Android](#android) · [iOS](#ios) · [How to log a ride](#on-the-bus) · [Project page](https://losmi.rs/projects/app/fmb)
+
+This repository contains the Android and iOS apps, their shared Kotlin code and the resources they use offline. The [website and sync server](https://github.com/milosvuksan/buslogger) are maintained separately.
 
 | Platform | Interface | Minimum version |
 | --- | --- | --- |
@@ -21,7 +23,7 @@ Stats use local clock times. Weeks start Monday. A ride from 23:55 to 00:10 coun
 
 ## Build the apps
 
-Clone the repository and copy the public endpoint template once. Both builds read `POCKETBASE_URL` from the root `.env`. Use your own HTTPS endpoint for development against a separate server. The URL is embedded in the apps. Keep credentials out of it.
+Clone the repository and copy the public endpoint template once. Both builds read the sync service URL from the root `.env`. Use your own HTTPS endpoint for development against a separate server. The URL is embedded in the apps. Keep credentials out of it.
 
 ```sh
 git clone https://github.com/milosvuksan/FindMyBusApp.git
@@ -52,22 +54,13 @@ open iosApp/BusLogger.xcodeproj
 
 Select the **BusLogger** scheme. The pre-build phase runs `:shared:embedAndSignAppleFrameworkForXcode`. See the [iOS guide](iosApp/README.md) for signing, privacy, accessibility and device checks.
 
-## Data and sync
+## Offline maps and sync
 
-Both builds package [the same offline maps and fleet snapshots](web/public/network/). The folder name is part of the mobile build configuration. No Node installation is required to build the apps.
-
-- [Novi Sad catalog](transit/README.md) · [Belgrade coverage and attribution](docs/BELGRADE.md) · [Fleet sources](docs/FLEET-CATALOG.md)
-- [Mobile interface notes](docs/MOBILE-UX.md) · [Interactive design preview](https://github.com/milosvuksan/buslogger/tree/main/prototype)
-- [Current web source and combined PocketBase backend](https://github.com/milosvuksan/buslogger) · [Server rollout](https://github.com/milosvuksan/buslogger/blob/main/docs/PRODUCTION.md)
+The [mobile asset bundle](mobileAssets/) contains both cities’ route maps, stop lists and fleet snapshots. Android and iOS read these files directly. A fresh checkout can build both apps without a website checkout, a local server or Node.js.
 
 Guest journals work offline. Optional sync includes conflict resolution and collection history. JSON exports preserve local boarding and exit times as `timeOfSighting` and `exitTime`, plus the open ride flag `isOpen`. Older records default to closed. Back up important journals before switching devices.
 
-Check the pinned transit data with Python 3.
-
-```sh
-python3 transit/catalog.py validate
-python3 -m unittest discover -s transit/tests
-```
+[Mobile interface notes](docs/MOBILE-UX.md) · [Belgrade coverage](docs/BELGRADE.md) · [Fleet suggestions](docs/FLEET-CATALOG.md) · [Map credits](mobileAssets/README.md#sources)
 
 ## Independence and credits
 

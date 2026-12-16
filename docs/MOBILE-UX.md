@@ -2,11 +2,11 @@
 
 13 December 2026 · Bus Logger
 
-This review covers the Compose and SwiftUI source, mobile web styles and 390 px browser captures of Logbook, Routes and the Belgrade guide. These are expert observations. No participant study was performed.
+This review covers the Android Compose and iOS SwiftUI interfaces. These are expert observations. No participant study was performed.
 
 ## Log details · 14 December 2026
 
-Android and iOS use the [same three levels as the web app](https://github.com/milosvuksan/buslogger/blob/main/README.md#log-details) in onboarding, registration and Settings. New logs default to Recommended. The Logbook opens in Entries with direct editing. By vehicle keeps the separate history view.
+Android and iOS use the three log detail levels in onboarding, registration and Settings. New logs default to Recommended. The Logbook opens in Entries with direct editing. By vehicle keeps the separate history view.
 
 The 360 × 725 dp Android emulator checks covered offline line-only entries in both cities, a number-only save with the keyboard open, a BG Voz corridor without a marking, and editing a Detailed trip after choosing Minimum. Its two stops and both times survived the edit. Registration was checked without creating a live account. Repeat these checks on iOS with Xcode and VoiceOver before release.
 
@@ -16,7 +16,7 @@ The 360 × 725 dp Android emulator checks covered offline line-only entries in b
 - [JournalEntryDialogs.kt:295](../app/src/main/java/com/losmi/findmybus/ui/screens/JournalEntryDialogs.kt#L295) makes recent vehicles searchable beyond the original six suggestions. Logbook filters scroll with the content to leave room for entries on compact displays.
 - [ChoiceField.swift:23](../iosApp/Sources/UI/ChoiceField.swift#L23) keeps short choices inline when they fit. Long lists, accessibility text sizes and VoiceOver use a searchable sheet with selection and focus restoration. Collection details distinguish the networks.
 - [Sheets.swift:683](../iosApp/Sources/UI/Sheets.swift#L683) returns VoiceOver focus to the map or list control that opened the station chooser. See the [iOS device checklist](../iosApp/README.md#accessibility-checks-on-ios) for the remaining interactive checks.
-- The [shared map](https://github.com/milosvuksan/buslogger/blob/main/docs/WEB-UX.md#accessibility-review--14-december-2026) includes a direct route from search to stops and preserves the selected stop across list expansion.
+- The [offline map](../mobileAssets/network/) includes a direct route from search to stops and preserves the selected stop across list expansion.
 
 ## Changes in this build
 
@@ -31,18 +31,15 @@ The 360 × 725 dp Android emulator checks covered offline line-only entries in b
 - **Quick entry on Android.** The editor fills the screen, keeps Save at the top and shows a compact vehicle summary. Expand the timing section to change the date, boarding time or exit time. Switching from a bus to BG Voz asks for confirmation and clears the bus number so it cannot become a train marking.
 - **Review and reset.** Android and iOS identify the source of model and size values, including saved entries, personal choices, history and fleet data. Reset one field at a time. An explicit size stays in place when the model is reset.
 - **Restore a personal model.** Settings offers Undo for the most recent removal and names the city and model. Restoring checks the account, original city and current presets. It leaves saved journeys alone. On iOS the action lasts eight seconds, extended to 25 seconds with VoiceOver or Switch Control.
-- **Keep the selected stop in reach.** The shared Routes map keeps the stop name and boarding action together when scrolling through connections. See the [web checks](https://github.com/milosvuksan/buslogger/blob/main/docs/WEB-UX.md#verification) for viewport coverage.
+- **Keep the selected stop in reach.** The shared Routes map keeps the stop name and boarding action together when scrolling through connections.
 
 ## Original priorities and acceptance checks
 
 | Priority | Observed friction | Recommended next change and acceptance check |
 | --- | --- | --- |
-| High | The mobile web Logbook had two add buttons. The extra floating button has been removed. In the 390 px capture the floating one covered a date at the lower right. | Keep one reachable primary action and ensure it never covers a focused row or metadata. Check the last two cards and keyboard focus at 320 and 390 px. See [web review](https://github.com/milosvuksan/buslogger/blob/main/docs/WEB-UX.md). |
 | High | The Android [entry dialog](../app/src/main/java/com/losmi/findmybus/ui/screens/JournalEntryDialogs.kt) combines city, mode, collection, entry type, operator, vehicle, line, dates and stops in one scrolling dialog. A keyboard leaves little room to compare the selected vehicle and station. | Test a full-height editor with a persistent Save action, a compact vehicle summary and optional timing details below. A returning user should be able to record a simple bus trip by entering its number and saving without scrolling. Confirm rail can still be saved with no marking. |
 | High | Editing a previous model or manually setting a size should remain predictable when an update arrives. A historical model, vehicle-specific observation and personal preset can share a label. | Identify the origin of the active suggestion next to the model. Offer a reset-to-suggestion action after a manual correction. Test against an update that changes size while an entry is open. The user's explicit size and prior journals must remain unchanged. |
 | Medium | Android's [collection choices](../app/src/main/java/com/losmi/findmybus/ui/screens/NetworkControls.kt) and SwiftUI's [recent vehicles](../iosApp/Sources/UI/Sheets.swift) use horizontal rows. Long names and accessibility font sizes can hide the selected option. | Scroll the selected chip into view on return, switch to a searchable list for long choices, and check that focus survives an orientation change. Test six collections with duplicate prefixes at 200% font scale. |
-| Medium | The mobile web map shares a short viewport with a long connection list, status messages and navigation. Expanding a transfer hub can push the boarding action several screenfuls away. | Keep a compact selected-stop heading and a persistent **Board here** action above the safe area. Verify location denial, landscape and keyboard-open layouts in [the shared map](../web/public/network/network.css). |
-| Medium | The [city guides](https://github.com/milosvuksan/buslogger/blob/main/app/components/CityHubs.tsx) fit a 390 px view, but a separate destination would make mobile navigation crowded. | Keep discoverable links inside Routes and Community. Check that opening a guide for a hidden city never changes personal defaults and that Back restores the previous route search. |
 | Medium | Personal model deletion in Settings takes effect immediately on both native clients. | Add a short Undo action naming the city and model. Check that it restores the preset exactly once after sync and does not edit old journeys. |
 
 ## Verification
