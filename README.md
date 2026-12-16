@@ -33,6 +33,10 @@ A fresh **Minimum** log waits until you open the stop fields to request location
 
 ### Stats
 
+**Last 7 days** counts every entry, including sightings and older unclassified logs. **Top lines** ranks those entries across all dates through today. Only rides with confirmed durations add time on board.
+
+In **Logbook**, filter by collection, date or search, then choose **Classify entries**. Review the number of matching unclassified entries before confirming rides or sightings. Entries already classified stay unchanged.
+
 Compare your most frequent line, month and weekday. Check the median ride time, open a vehicle’s history or compare stop pairs in each direction.
 
 Stats use local clock times. Weeks start Monday. A ride from 23:55 to 00:10 counts as 15 minutes on the boarding date after you confirm **Exit next day**. Trips with missing or equal times only count toward frequency. Older entries can be classified in Logbook.
