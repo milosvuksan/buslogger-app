@@ -12,7 +12,7 @@ targets:
     sources:
       - path: Sources
       # Keep the bundled map's relative script and stylesheet URLs intact.
-      - path: ../web/public/network
+      - path: ../mobileAssets/network
         type: folder
         buildPhase: resources
       # XcodeGen has no target-level `resources:` key; resources must be a source with the resources build phase.

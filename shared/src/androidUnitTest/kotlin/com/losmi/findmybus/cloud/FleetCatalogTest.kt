@@ -69,7 +69,7 @@ class FleetCatalogTest {
 
     @Test fun offlineSnapshotsUseSameDecoder() {
         val repo = TransitCatalogRepository(database, "")
-        val dir = listOf(File("../web/public/network"), File("web/public/network")).first { it.isDirectory }
+        val dir = listOf(File("../mobileAssets/network"), File("mobileAssets/network")).first { it.isDirectory }
         for (city in listOf(ns, bg)) {
             val fleet = assertNotNull(repo.bundledFleet(city, File(dir, "fleet-$city.json").readText()))
             assertTrue(fleet.modelNames("bus", emptyList()).isNotEmpty())

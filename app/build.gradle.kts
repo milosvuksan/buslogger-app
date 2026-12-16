@@ -29,7 +29,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
         buildConfigField("String", "POCKETBASE_URL", "\"${pocketBaseUrl.replace("\"", "\\\"")}\"")
     }
 
-    sourceSets.getByName("main").assets.srcDir(rootProject.file("web/public/network"))
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("mobileAssets/network"))
 
     buildTypes {
         release {

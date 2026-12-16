@@ -50,9 +50,20 @@ class NetworksTest {
         assertEquals(NS,prefs.withCities(listOf(NS)).defaultNetwork)
     }
 
+    @Test fun offlineMapsHaveTheirLocalScriptsAndStyles() {
+        val root = File("../mobileAssets/network")
+        for ((page, catalog) in listOf("index.html" to "catalog.js", "belgrade.html" to "belgrade/catalog.js")) {
+            val html = File(root, page).readText()
+            for (asset in listOf("network.css", "network.js", "picker.js", catalog)) {
+                assertTrue(html.contains("\"" + asset + "\""), "$page must reference $asset")
+                assertTrue(File(root, asset).length() > 0, "Missing map asset $asset")
+            }
+        }
+    }
+
     @Test fun bothBundledCatalogsLoadAndBelgradePickerKeepsMode() {
         val json = Json { ignoreUnknownKeys = true }
-        val root = File("../web/public/network")
+        val root = File("../mobileAssets/network")
         for (city in cities) {
             val file = if (city == BG) "belgrade/stations.json" else "stations.json"
             val catalog = json.decodeFromString<TransitCatalog>(File(root,file).readText()).validate()

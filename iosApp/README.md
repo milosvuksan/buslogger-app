@@ -35,7 +35,7 @@ and validate the archive for any additional SDK requirements before uploading.
 ## Offline maps and station selection
 
 Run XcodeGen again after updating the project specification. The app bundles
-`../web/public/network` as a folder so the map scripts, route data and station
+`../mobileAssets/network` as a folder so the map scripts, route data and station
 list work without a connection. The editor's list also checks the catalog server
 for newer stations when available.
 
