@@ -10,8 +10,9 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import com.losmi.findmybus.R
 import com.losmi.findmybus.cloud.AppCloudServices
-import com.losmi.findmybus.cloud.AuthState
+import com.losmi.findmybus.cloud.OfflineJournalStore
 import com.losmi.findmybus.cloud.LocalSettings
+import com.losmi.findmybus.cloud.JournalSnapshot
 import com.losmi.findmybus.model.Journal
 import com.losmi.findmybus.model.LineOption
 import com.losmi.findmybus.model.StationInfo
@@ -29,17 +30,20 @@ class PreferencesRepository(private val context: Context) {
         return AppCloudServices.local.loadJournals(AppCloudServices.cloud.activeNamespace)
     }
 
-    fun saveJournals(journals: List<Journal>) {
+    fun snapshot(): JournalSnapshot = AppCloudServices.local.snapshot(AppCloudServices.cloud.activeNamespace)
+
+    fun saveJournals(original: JournalSnapshot, journals: List<Journal>): Boolean {
         try {
-            val queue = AppCloudServices.cloud.authState.value is AuthState.SignedIn
-            AppCloudServices.local.replaceJournals(AppCloudServices.cloud.activeNamespace, journals, queue)
-            AppCloudServices.scheduleSync()
+            AppCloudServices.local.saveSnapshot(AppCloudServices.cloud.activeNamespace, original, journals)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Toast.makeText(context, "Changes not saved. ${e.message}", Toast.LENGTH_LONG).show()
+            return false
         }
+        AppCloudServices.scheduleSync()
+        return true
     }
 
-    fun exportJournalAsJson(journal: Journal) {
+    fun exportJournalAsJson(journal: Journal, destination: android.net.Uri? = null) {
         try {
             val fileName = "journal_${journal.name.replace(" ", "_")}_${System.currentTimeMillis()}.json"
             val jsonString = JournalCodec.encodeJournal(journal)
@@ -51,21 +55,26 @@ class PreferencesRepository(private val context: Context) {
                     put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                 }
                 val resolver = context.contentResolver
+                contentValues.put(MediaStore.MediaColumns.IS_PENDING, 1)
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
-                uri?.let {
-                    resolver.openOutputStream(it)?.use { os -> os.write(jsonString.toByteArray()) }
-                    Toast.makeText(context, "Collection exported to Downloads/$fileName", Toast.LENGTH_LONG).show()
+                    ?: throw IOException("Cannot create the download.")
+                try {
+                    val stream = resolver.openOutputStream(uri) ?: throw IOException("Cannot open the download.")
+                    stream.use { it.write(jsonString.toByteArray()) }
+                    val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                    if (resolver.update(uri, published, null, null) != 1) throw IOException("Cannot publish the download.")
+                } catch (error: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw error
                 }
-            } else {
-                @Suppress("DEPRECATION")
-                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                val file = java.io.File(downloadsDir, fileName)
-                file.writeText(jsonString)
                 Toast.makeText(context, "Collection exported to Downloads/$fileName", Toast.LENGTH_LONG).show()
+            } else {
+                // Android 7–9 grants access to the chosen document only.
+                val uri = destination ?: throw IOException("Choose an export location.")
+                val stream = context.contentResolver.openOutputStream(uri) ?: throw IOException("Cannot open the document.")
+                stream.use { it.write(jsonString.toByteArray()) }
+                Toast.makeText(context, "Collection exported", Toast.LENGTH_LONG).show()
             }
-        } catch (e: IOException) {
-            e.printStackTrace()
-            Toast.makeText(context, "Failed to export collection: ${e.message}", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
             e.printStackTrace()
             Toast.makeText(context, "Failed to export collection: ${e.message}", Toast.LENGTH_LONG).show()
@@ -74,7 +83,7 @@ class PreferencesRepository(private val context: Context) {
 
     fun importJournalFromJson(jsonContent: String): Journal? {
         return try {
-            JournalCodec.decodeJournal(jsonContent)
+            JournalCodec.importJournal(jsonContent)
         } catch (e: Exception) {
             e.printStackTrace()
             Toast.makeText(context, "Failed to import collection: ${e.message}", Toast.LENGTH_LONG).show()
@@ -82,23 +91,40 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    fun loadLineOptions(): List<LineOption> {
-        AppCloudServices.local.loadSettings(AppCloudServices.cloud.activeNamespace)
-            ?.lineOptions?.takeIf { it.isNotEmpty() }?.let { return it }
-        val savedJson = sharedPreferences.getString("line_options", null)
-        if (savedJson != null) {
-            try {
-                val jsonArray = JSONArray(savedJson)
-                return (0 until jsonArray.length()).map { i ->
-                    val obj = jsonArray.getJSONObject(i)
-                    LineOption(number = obj.getString("number"), title = obj.getString("title"))
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-        return loadDefaultLineOptions().also { saveLineOptions(it) }
+    fun networkPreferences() = NetworkPreferences.decode(
+        AppCloudServices.local.loadSettings(AppCloudServices.cloud.activeNamespace)?.networkPreferences
+    )
+
+    fun saveNetworks(value: NetworkPreferences) = saveCloudSettings(networkPreferences = value.encode())
+
+    fun needsSetup() = AppCloudServices.cloud.activeNamespace == OfflineJournalStore.GUEST_NAMESPACE &&
+        !AppCloudServices.local.hasData(OfflineJournalStore.GUEST_NAMESPACE) &&
+        !sharedPreferences.getBoolean("network_setup", false)
+
+    fun finishSetup(value: NetworkPreferences) {
+        saveNetworks(value)
+        sharedPreferences.edit { putBoolean("network_setup", true) }
     }
+
+    fun lastRouteCity(networks: NetworkPreferences) =
+        sharedPreferences.getString("route_city_" + AppCloudServices.cloud.activeNamespace, null)
+            ?.takeIf { it in networks.enabled } ?: networks.defaultNetwork
+
+    fun rememberRouteCity(city: String) {
+        sharedPreferences.edit { putString("route_city_" + AppCloudServices.cloud.activeNamespace, city) }
+    }
+
+    fun loadRoutes(city: String, mode: String, networks: NetworkPreferences): List<NetworkLine> {
+        if (city == NS) return loadLineOptions().map { NetworkLine(it.number, it.title) }
+        val scheduled = runCatching {
+            context.assets.open("belgrade/lines.json").bufferedReader().use { Lines.decode(it.readText()) }
+        }.getOrDefault(emptyList())
+        return scheduled.filter { it.mode == mode } + networks.lines.map { NetworkLine(it.number, it.title, mode) }
+    }
+
+    fun loadLineOptions(): List<LineOption> =
+        AppCloudServices.local.loadSettings(AppCloudServices.cloud.activeNamespace)
+            ?.lineOptions?.takeIf { it.isNotEmpty() } ?: loadDefaultLineOptions()
 
     fun loadDefaultLineOptions(): List<LineOption> {
         return try {
@@ -115,36 +141,11 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    fun saveLineOptions(options: List<LineOption>) {
-        try {
-            val jsonArray = JSONArray()
-            options.forEach { option ->
-                jsonArray.put(JSONObject().apply {
-                    put("number", option.number)
-                    put("title", option.title)
-                })
-            }
-            sharedPreferences.edit { putString("line_options", jsonArray.toString()) }
-            saveCloudSettings(lineOptions = options)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
+    fun saveLineOptions(options: List<LineOption>) = saveCloudSettings(lineOptions = options)
 
-    fun loadBusModels(): List<String> {
+    fun loadBusModels(): List<String> =
         AppCloudServices.local.loadSettings(AppCloudServices.cloud.activeNamespace)
-            ?.busModels?.takeIf { it.isNotEmpty() }?.let { return it }
-        val savedJson = sharedPreferences.getString("bus_models", null)
-        if (savedJson != null) {
-            try {
-                val jsonArray = JSONArray(savedJson)
-                return (0 until jsonArray.length()).map { jsonArray.getString(it) }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-        return loadDefaultBusModels().also { saveBusModels(it) }
-    }
+            ?.busModels?.takeIf { it.isNotEmpty() } ?: loadDefaultBusModels()
 
     fun loadDefaultBusModels(): List<String> {
         return try {
@@ -158,16 +159,7 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    fun saveBusModels(models: List<String>) {
-        try {
-            val jsonArray = JSONArray()
-            models.forEach { jsonArray.put(it) }
-            sharedPreferences.edit { putString("bus_models", jsonArray.toString()) }
-            saveCloudSettings(busModels = models)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
+    fun saveBusModels(models: List<String>) = saveCloudSettings(busModels = models)
 
     fun saveStations(stations: List<StationInfo>) {
         val stationsJson = JSONArray()
@@ -189,31 +181,28 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun getDefaultJournalId(): String? = AppCloudServices.local.loadSettings(AppCloudServices.cloud.activeNamespace)?.defaultJournalId
-        ?: sharedPreferences.getString("default_journal_id", null)
 
-    fun setDefaultJournalId(id: String) {
-        sharedPreferences.edit { putString("default_journal_id", id) }
-        saveCloudSettings(defaultJournalId = id)
-    }
+    fun setDefaultJournalId(id: String) = saveCloudSettings(defaultJournalId = id)
 
     private fun saveCloudSettings(
         defaultJournalId: String? = null,
         lineOptions: List<LineOption>? = null,
-        busModels: List<String>? = null
+        busModels: List<String>? = null,
+        networkPreferences: String? = null
     ) {
         val namespace = AppCloudServices.cloud.activeNamespace
         val current = AppCloudServices.local.loadSettings(namespace)
         val value = LocalSettings(
-            defaultJournalId = defaultJournalId ?: current?.defaultJournalId
-                ?: sharedPreferences.getString("default_journal_id", null),
+            defaultJournalId = defaultJournalId ?: current?.defaultJournalId,
             lineOptions = lineOptions ?: current?.lineOptions ?: emptyList(),
             busModels = busModels ?: current?.busModels ?: emptyList(),
-            revision = current?.revision ?: 0
+            revision = current?.revision ?: 0,
+            networkPreferences = networkPreferences ?: current?.networkPreferences.orEmpty()
         )
         AppCloudServices.local.saveSettings(
             namespace,
             value,
-            AppCloudServices.cloud.authState.value is AuthState.SignedIn
+            namespace != OfflineJournalStore.GUEST_NAMESPACE
         )
         AppCloudServices.scheduleSync()
     }

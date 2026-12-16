@@ -27,8 +27,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Compose remeasures in place so rotation keeps focus and unsaved journal edits. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/app_name"
             android:theme="@style/Theme.BusLogger">

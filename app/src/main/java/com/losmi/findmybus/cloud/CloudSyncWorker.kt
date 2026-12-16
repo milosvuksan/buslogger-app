@@ -13,8 +13,12 @@ class CloudSyncWorker(
         if (!AppCloudServices.isConfigured) return Result.success()
         return try {
             val cloud = AppCloudServices.cloud
-            if (cloud.authState.value is AuthState.SignedIn || cloud.restoreSession()) cloud.sync()
+            if (cloud.authState.value is AuthState.SignedIn) cloud.sync()
             Result.success()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (e: PocketBaseException) {
+            if (e.status == 401 || e.status == 403) Result.success() else Result.retry()
         } catch (_: Exception) {
             Result.retry()
         }

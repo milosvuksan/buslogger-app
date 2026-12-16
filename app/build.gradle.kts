@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 val environment = rootProject.file(".env").readLines()
@@ -27,6 +28,8 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
 
         buildConfigField("String", "POCKETBASE_URL", "\"${pocketBaseUrl.replace("\"", "\\\"")}\"")
     }
+
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("web/public/network"))
 
     buildTypes {
         release {
@@ -55,6 +58,8 @@ kotlin {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.datetime)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
@@ -71,5 +76,6 @@ dependencies {
     implementation("org.maplibre.gl:android-sdk:11.8.4")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.accompanist:accompanist-permissions:0.36.0")
+    testImplementation(kotlin("test-junit"))
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
