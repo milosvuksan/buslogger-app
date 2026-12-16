@@ -85,3 +85,7 @@ Guest journals work offline. Optional sync includes conflict resolution and coll
 ## Independence and credits
 
 BusLogger is an independent, non-commercial educational and research project. JGSP Novi Sad, NSMART, BusLogic, Grad Beograd, GSP Beograd and Srbijavoz have no affiliation with the project and do not endorse it. Trademarks and source data belong to their respective owners. Respect provider terms and the licenses listed in the source notes. The software is supplied as is, without warranty. Use it at your own risk.
+
+## License
+
+BusLogger’s original source code is available under the [MIT License](LICENSE). Third-party code, data and assets retain their respective licenses and attribution requirements.
