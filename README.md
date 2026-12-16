@@ -15,9 +15,25 @@
 ## On the bus
 
 1. **Choose your network.** Use Novi Sad, Belgrade or both. Existing journals start in Novi Sad. Enable a second city under **Settings → Transport networks**.
-2. **Start a ride.** Enter a line or vehicle number. Choose a stop on the map, search for it, or allow a single foreground location fix. The app filters by line before suggesting up to five nearby stations. Coordinates stay on the device.
+2. **Start a ride.** A line or vehicle number is enough to save. To add a stop, open the map, search, or allow a single foreground location fix. Nearby suggestions filter by line. Coordinates stay on the device.
 3. **Get off.** Choose **Close log**, check the exit time and optionally select an exit stop. The app updates the original entry. For a completed trip, enter both times together. A sighting never starts a ride.
 4. **Review your travel.** Compare lines and vehicles by frequency or time on board. Vehicles are grouped by city, mode and operator. An unnumbered BG Voz trip counts toward travel time without adding a vehicle.
+
+### Log details
+
+Choose a level at setup or in Settings. You can always expand the other fields.
+
+| Level | Fields shown first |
+| --- | --- |
+| Minimum | Line, make or model, and size |
+| Recommended (default) | Adds garage number and boarding or sighting stop |
+| Detailed | Also opens the time and exit fields |
+
+A fresh **Minimum** log waits until you open the stop fields to request location. Existing stops and selections from Routes stay visible. **Repeat commute** reuses the line and boarding stop from a completed journey. To change buses, start another ride and choose whether to transfer or keep both open.
+
+### Stats
+
+Compare your most frequent line, month and weekday. Check the median ride time, open a vehicle’s history or compare stop pairs in each direction.
 
 Stats use local clock times. Weeks start Monday. A ride from 23:55 to 00:10 counts as 15 minutes on the boarding date after you confirm **Exit next day**. Trips with missing or equal times only count toward frequency. Older entries can be classified in Logbook.
 
