@@ -5,14 +5,34 @@
 *.env
 !*.env.example
 /local.properties
-/key.properties
-/keystore.properties
+key.properties
+keystore.properties
 *.jks
 *.keystore
 *.p12
 *.p8
 *.pem
 *.mobileprovision
+*.env.local
+.envrc
+.netrc
+.aws/
+*.key
+*.pfx
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sql.gz
+*.dump
+*.har
+*.log
+secrets.json
+service-account*.json
+*.cer
+google-services.json
+GoogleService-Info.plist
 
 # Editor and workstation state
 /.idea/
@@ -49,6 +69,7 @@ xcuserdata/
 # Local reference checkouts
 /stationstuff/
 /webdeployed/
+/open-source/
 
 # The website, server and catalog publishing tools live in buslogger-web.
 /web/
