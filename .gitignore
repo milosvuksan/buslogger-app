@@ -46,19 +46,33 @@ xcuserdata/
 *.xcarchive/
 *.ipa
 
-# Local reference checkouts and generated exports
+# Local reference checkouts
 /stationstuff/
 /webdeployed/
+
+# The website, server and catalog publishing tools live in buslogger.
+/web/
+/pocketbase/
+/prototype/
+/transit/
+/scripts/export_web.py
+/scripts/build_fleet.py
+/scripts/build_fleet_catalog.py
+/scripts/fleet_migration.js.in
+/scripts/fleet_sources.json
+/docs/WEB-UX.md
+/docs/HUB-SOURCES.md
+/docs/PRODUCTION*.md
+/docs/NETWORK-*.md
+/docs/RELEASE-CRITIQUE-*.md
+/docs/TRANSIT-CATALOG-DEPLOYMENT.md
+/docs/BUS-LOGGER-AUDIT-*.md
+/docs/BUS-PLUS-STATIONS.md
+/docs/STATION-*-PLAN.md
+/docs/STATION-MAPS-AND-ANALYTICS-NEXT.md
 node_modules/
 .next/
 *.tsbuildinfo
-
-# Runtime and test data. Keep the pinned catalogs and migrations.
-pocketbase/pocketbase
-pocketbase/pocketbase.exe
 pb_data/
-pocketbase/backups/
 __pycache__/
 *.py[cod]
-/transit/generated/*.sqlite*
-/transit/belgrade/sources/*.zip
