@@ -11,9 +11,15 @@ struct BusLoggerApp: App {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(cloud)
+                .task(id: store.preferences.enabled) {
+                    for city in store.preferences.enabled {
+                        guard !Task.isCancelled else { return }
+                        await store.refreshFleet(city)
+                    }
+                }
                 .task {
-                    await cloud.restoreSession {
-                        store.reloadFromCloudDatabase()
+                    await cloud.restoreSession { [weak store] in
+                        store?.reloadFromCloudDatabase()
                     }
                 }
                 .onChange(of: scenePhase, perform: { phase in

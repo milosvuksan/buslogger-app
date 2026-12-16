@@ -1,8 +1,10 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct SettingsTab: View {
     @EnvironmentObject private var store: JournalStore
+    @EnvironmentObject private var cloud: IOSCloudSyncService
     @State private var showCreateJournal = false
     @State private var showImporter = false
     @State private var importMessage: String?
@@ -13,6 +15,7 @@ struct SettingsTab: View {
     @State private var newLineTitle = ""
     @State private var newModel = ""
     @State private var presetError: String?
+    @State private var removedModel: JournalStore.RemovedModel?
 
     var body: some View {
         ScrollView {
@@ -20,31 +23,24 @@ struct SettingsTab: View {
                 ScreenHeader(title: "Settings")
                     .padding(.bottom, 6)
 
+                Panel {
+                    LogDetailSelector(selection: Binding(get: { store.preferences.detailLevel }, set: {
+                        store.setLogDetail($0)
+                    }))
+                }
+
                 SectionLabel(title: "Cloud sync")
                 CloudSyncCard()
 
-                if !store.journals.isEmpty {
-                    SectionLabel(title: "Default collection")
-                    Text("New rides go here unless you pick another collection.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.textMuted)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(store.journals) { journal in
-                                Pill(
-                                    text: journal.name,
-                                    selected: journal.id == (store.selectedJournalID ?? store.journals.first?.id),
-                                    count: journal.entries.count
-                                ) {
-                                    store.setDefaultJournal(id: journal.id)
-                                }
-                            }
-                        }
-                    }
+                if cloud.signedIn && cloud.verified {
+                    SectionLabel(title: "Public sharing")
+                    PublicSharingSettings(account: cloud.email).id(cloud.email)
                 }
 
+                NetworkSettings()
+
                 SectionLabel(title: "Collections")
-                HStack(spacing: 10) {
+                AdaptiveRow {
                     Button { showCreateJournal = true } label: {
                         Label("New", systemImage: "plus").frame(maxWidth: .infinity)
                     }
@@ -55,6 +51,12 @@ struct SettingsTab: View {
                     .buttonStyle(GhostButtonStyle())
                 }
 
+                if store.preferences.enabled.count > 1 {
+                    SectionLabel(title: "Custom presets")
+                    Picker("Edit presets for", selection: $store.presetCity) {
+                        ForEach(store.preferences.enabled, id: \.self) { Text(cityName($0)).tag($0) }
+                    }.adaptiveSegments()
+                }
                 presetSections
 
                 footer
@@ -62,6 +64,13 @@ struct SettingsTab: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 20)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let removed = removedModel, removed.namespace == store.namespace {
+                undoRemoval(removed)
+            }
+        }
+        .onChange(of: store.namespace) { _ in removedModel = nil }
+        .onDisappear { removedModel = nil }
         .background(AppBackground())
         .sheet(isPresented: $showCreateJournal) {
             JournalEditorSheet(mode: .create)
@@ -91,6 +100,8 @@ struct SettingsTab: View {
 
     @ViewBuilder
     private var presetSections: some View {
+        let line = IOSLineOption(number: newLineNumber.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 title: newLineTitle.trimmingCharacters(in: .whitespacesAndNewlines))
         SectionLabel(title: "Custom lines", action: "Add") {
             newLineNumber = ""
             newLineTitle = ""
@@ -113,26 +124,27 @@ struct SettingsTab: View {
             TextField("Line name", text: $newLineTitle)
             Button("Cancel", role: .cancel) {}
             Button("Add") { presetError = store.addLineOption(number: newLineNumber, title: newLineTitle) }
+                .disabled(line.lengthError != nil)
         } message: {
-            Text("It will show up in the line picker when you log a ride.")
+            Text(line.lengthError ?? "It will show up in the line picker when you log a ride.")
         }
 
-        SectionLabel(title: "Custom models", action: "Add") {
+        SectionLabel(title: "Personal models", action: "Add") {
             newModel = ""
             showAddModel = true
         }
         Panel(rows: true) {
             if store.customBusModels.isEmpty {
-                emptyRow("No custom models — add one if a bus type is missing.")
+                emptyRow("Add a model missing from the catalog. It will appear in your own picker for this city.")
             } else {
                 ForEach(Array(store.customBusModels.enumerated()), id: \.element) { index, model in
                     presetRow(title: model, showDivider: index < store.customBusModels.count - 1, leading: nil) {
-                        store.removeBusModel(model)
+                        removedModel = store.removeBusModel(model)
                     }
                 }
             }
         }
-        .alert("Add model", isPresented: $showAddModel) {
+        .alert("Add model for " + cityName(store.presetCity), isPresented: $showAddModel) {
             TextField("Model name", text: $newModel)
             Button("Cancel", role: .cancel) {}
             Button("Add") { presetError = store.addBusModel(newModel) }
@@ -149,6 +161,37 @@ struct SettingsTab: View {
         }
     }
 
+    private func undoRemoval(_ removed: JournalStore.RemovedModel) -> some View {
+        let city = cityName(removed.city)
+        let summary = "\(city) · Removed \(removed.name)"
+        return HStack(spacing: 12) {
+            Text(summary)
+                .font(.subheadline)
+                .lineLimit(3)
+                .accessibilityLabel(summary)
+            Spacer(minLength: 0)
+            Button {
+                guard removedModel?.id == removed.id else { return }
+                removedModel = nil
+                store.restoreBusModel(removed)
+            } label: {
+                Text("Undo").frame(minWidth: 44, minHeight: 44)
+            }
+            .fixedSize()
+            .accessibilityLabel("Undo removal of \(removed.name) from \(city)")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(AppTheme.surface)
+        .task(id: removed.id) {
+            let extended = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+            UIAccessibility.post(notification: .announcement, argument: summary + ". Undo available.")
+            do { try await Task.sleep(nanoseconds: extended ? 25_000_000_000 : 8_000_000_000) }
+            catch { return }
+            if removedModel?.id == removed.id { removedModel = nil }
+        }
+    }
+
     private func presetRow(title: String, showDivider: Bool, leading: String?, onDelete: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -158,13 +201,14 @@ struct SettingsTab: View {
                 Text(title)
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.text)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button(action: onDelete) {
                     Image(systemName: "trash")
                         .font(.footnote)
                         .foregroundStyle(AppTheme.textMuted)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Delete \(title)")

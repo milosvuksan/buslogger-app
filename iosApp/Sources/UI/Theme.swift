@@ -42,8 +42,50 @@ enum AppTheme {
 extension Font {
     /// Tabular, monospaced numerals for counts, garage numbers and dates.
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        let style: Font.TextStyle
+        switch size {
+        case ...11: style = .caption2
+        case ...12: style = .caption
+        case ...13: style = .footnote
+        case ...15: style = .subheadline
+        case ...17: style = .body
+        case ...20: style = .title3
+        case ...24: style = .title2
+        case ...30: style = .title
+        default: style = .largeTitle
+        }
+        return .system(style, design: .monospaced).weight(weight)
     }
+}
+
+/// Keep controls and their state mounted when a larger type size changes the layout.
+struct AdaptiveRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var spacing: CGFloat = 10
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let layout = typeSize >= .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+            : AnyLayout(HStackLayout(spacing: spacing))
+        layout { content() }
+    }
+}
+
+private struct AdaptiveSegments: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize >= .xxLarge {
+            content.pickerStyle(.menu).frame(minHeight: 44)
+        } else {
+            content.pickerStyle(.segmented).frame(minHeight: 44)
+        }
+    }
+}
+
+extension View {
+    func adaptiveSegments() -> some View { modifier(AdaptiveSegments()) }
 }
 
 struct AppBackground: View {
@@ -61,10 +103,10 @@ struct Eyebrow: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 11, weight: .bold))
+            .font(.caption2.bold())
             .tracking(1.2)
             .foregroundStyle(color)
-            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -83,9 +125,10 @@ struct ScreenHeader<Trailing: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center) {
+            AdaptiveRow {
                 Text(title)
-                    .font(.system(size: 28, weight: .bold))
+                    .font(.title.bold())
+                    .accessibilityAddTraits(.isHeader)
                     .foregroundStyle(.white)
                 Spacer()
                 trailing
@@ -114,14 +157,20 @@ struct SectionLabel: View {
     var body: some View {
         HStack(spacing: 10) {
             Eyebrow(text: title, color: AppTheme.textMuted)
+                .layoutPriority(1)
+                .accessibilityAddTraits(.isHeader)
             Rectangle()
                 .fill(AppTheme.borderMuted)
                 .frame(height: 1)
             if let action, let handler {
                 Button(action: handler) {
                     Eyebrow(text: action + " →", color: AppTheme.primaryLight)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .layoutPriority(1)
+                .accessibilityLabel(action + ", " + title)
             }
         }
         .padding(.top, 8)
@@ -145,7 +194,7 @@ struct Tag: View {
         Text(text)
             .font(.mono(12))
             .foregroundStyle(color)
-            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -213,10 +262,10 @@ struct MetricTile: View {
                 Text(caption)
                     .font(.caption)
                     .foregroundStyle(AppTheme.textMuted)
-                    .lineLimit(1)
                     .padding(.top, 4)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -235,6 +284,7 @@ struct ProgressTrack: View {
             }
         }
         .frame(height: height)
+        .accessibilityHidden(true)
     }
 }
 
@@ -253,14 +303,13 @@ struct ShareRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
+            AdaptiveRow(spacing: 6) {
                 Text(String(format: "%02d", rank))
                     .font(.mono(12, .medium))
                     .foregroundStyle(AppTheme.textMuted)
                 Text(label)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(AppTheme.text)
-                    .lineLimit(1)
                 Spacer(minLength: 8)
                 Text("\(value)")
                     .font(.mono(13))
@@ -276,11 +325,13 @@ struct ShareRow: View {
             .padding(.leading, 28)
         }
         .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
     }
 }
 
 /// Vertical bar chart with a dashed average guide; the peak bar is highlighted.
 struct ColumnChart: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let points: [IOSInsightPoint]
     var height: CGFloat = 110
 
@@ -291,6 +342,20 @@ struct ColumnChart: View {
     }
 
     var body: some View {
+        if typeSize >= .xxLarge {
+            ForEach(Array(points.enumerated()), id: \.offset) { _, point in
+                KeyValueRow(key: point.label, value: "\(point.value)")
+            }
+        } else {
+            chart.accessibilityRepresentation {
+                ForEach(Array(points.enumerated()), id: \.offset) { _, point in
+                    Text("\(point.label), \(point.value) entries")
+                }
+            }
+        }
+    }
+
+    private var chart: some View {
         VStack(spacing: 6) {
             HStack(spacing: 0) {
                 ForEach(Array(points.enumerated()), id: \.offset) { index, point in
@@ -442,7 +507,7 @@ struct KeyValueRow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            AdaptiveRow(spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(key)
                         .font(.subheadline)
@@ -457,9 +522,9 @@ struct KeyValueRow: View {
                 Text(value)
                     .font(.mono(14))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
             }
             .padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
             if showDivider { Hairline() }
         }
     }
@@ -488,10 +553,13 @@ struct Pill: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
             .background(selected ? AppTheme.primary.opacity(0.16) : AppTheme.surface, in: Capsule())
             .overlay(Capsule().stroke(selected ? AppTheme.primary.opacity(0.7) : AppTheme.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -506,7 +574,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 15, weight: .bold))
+                .font(.subheadline.bold())
                 .foregroundStyle(.white)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 13)
@@ -525,7 +593,7 @@ struct GhostButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(color)
             .padding(.horizontal, 16)
             .padding(.vertical, 11)
@@ -551,7 +619,7 @@ struct IconSquare: View {
             Image(systemName: systemName)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(filled ? Color.white : AppTheme.textSoft)
-                .frame(width: 42, height: 42)
+                .frame(width: 44, height: 44)
                 .background(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(filled ? AnyShapeStyle(AppTheme.primaryGradient) : AnyShapeStyle(AppTheme.surface))
@@ -563,7 +631,7 @@ struct IconSquare: View {
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text("\(badge)")
-                            .font(.mono(10, .bold))
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(.white)
                             .frame(width: 16, height: 16)
                             .background(AppTheme.accent, in: Circle())
@@ -573,6 +641,7 @@ struct IconSquare: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityValue(badge > 0 ? "\(badge) active" : "")
     }
 }
 

@@ -26,10 +26,13 @@ struct CloudSyncCard: View {
     @State private var password = ""
     @State private var displayName = ""
     @State private var registering = false
+    @State private var registrationDetail = LogDetail.recommended
     @State private var busy = false
     @State private var conflicts: [CloudConflict] = []
     @State private var versions: [CloudVersion] = []
     @State private var showHistory = false
+    @State private var pendingRestore: CloudVersion?
+    @State private var confirmSignOut = false
 
     private var statusColor: Color {
         if !cloud.configured || !cloud.signedIn { return AppTheme.textMuted }
@@ -64,6 +67,19 @@ struct CloudSyncCard: View {
             }
         }
         .task { reloadConflicts() }
+        .onChange(of: cloud.email) { _ in
+            password = ""
+            showHistory = false
+            versions = []
+            reloadConflicts()
+        }
+        .onChange(of: cloud.status) { _ in reloadConflicts() }
+        .alert("Discard unsynced changes?", isPresented: $confirmSignOut) {
+            Button("Discard and sign out", role: .destructive) { signOut() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Signing out removes this account’s data from this device. To keep your changes, cancel and sync first.")
+        }
         .sheet(isPresented: $showHistory) {
             NavigationStack {
                 List(versions) { version in
@@ -72,10 +88,16 @@ struct CloudSyncCard: View {
                         Text(version.created).font(.caption).foregroundStyle(.secondary)
                     }
                     .swipeActions {
-                        Button("Restore") { Task { await restore(version) } }.tint(AppTheme.primary)
+                        Button("Restore") { pendingRestore = version }.tint(AppTheme.primary)
                     }
                 }
                 .navigationTitle("Version history")
+                .alert(item: $pendingRestore) { version in
+                    Alert(title: Text("Restore version \(version.version)?"),
+                          message: Text("This affects the entire collection, including entries hidden by city or filters."),
+                          primaryButton: .destructive(Text("Restore")) { Task { await restore(version) } },
+                          secondaryButton: .cancel())
+                }
                 .toolbar { Button("Done") { showHistory = false } }
             }
         }
@@ -93,15 +115,24 @@ struct CloudSyncCard: View {
         if registering {
             TextField("Display name", text: $displayName)
                 .telemetryField()
+            LogDetailSelector(selection: $registrationDetail).disabled(busy)
         }
         SecureField("Password", text: $password)
             .telemetryField()
-        HStack(spacing: 10) {
+        AdaptiveRow(spacing: 10) {
             Button(registering ? "Create account" : "Sign in") {
                 busy = true
                 Task {
                     if registering {
-                        await cloud.register(email: email, password: password, displayName: displayName)
+                        let owner = store.namespace
+                        let chosen = registrationDetail
+                        if await cloud.register(email: email, password: password, displayName: displayName, logDetail: chosen.rawValue) {
+                            if !cloud.signedIn && owner == store.namespace && store.preferences.detailLevel != chosen {
+                                store.setLogDetail(chosen)
+                            }
+                            password = ""
+                            registering = false
+                        }
                     } else {
                         await cloud.signIn(email: email, password: password) { store.reloadFromCloudDatabase() }
                     }
@@ -110,8 +141,12 @@ struct CloudSyncCard: View {
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(busy || email.isEmpty || password.count < 8)
-            Button(registering ? "Use sign in" : "Create account") { registering.toggle() }
-                .buttonStyle(GhostButtonStyle())
+            Button(registering ? "Use sign in" : "Create account") {
+                if !registering { registrationDetail = store.preferences.detailLevel }
+                registering.toggle()
+            }
+            .buttonStyle(GhostButtonStyle())
+            .disabled(busy)
         }
         Button("Forgot password?") {
             Task { await cloud.requestPasswordReset(email: email) }
@@ -134,26 +169,29 @@ struct CloudSyncCard: View {
                 .font(.footnote)
                 .tint(AppTheme.primaryLight)
         }
-        HStack(spacing: 10) {
+        AdaptiveRow(spacing: 10) {
             Button {
                 busy = true
                 Task {
+                    cloud.message = nil
                     await cloud.sync { store.reloadFromCloudDatabase() }
                     reloadConflicts()
                     busy = false
                 }
             } label: {
-                Label("Sync now", systemImage: "arrow.triangle.2.circlepath")
+                Label(cloud.verified ? "Sync now" : "Check verification", systemImage: "arrow.triangle.2.circlepath")
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(!cloud.verified || busy)
+            .disabled(busy)
             Button("Sign out") {
-                cloud.signOut { store.reloadFromCloudDatabase() }
+                if cloud.bridge.hasPendingChanges() { confirmSignOut = true }
+                else { signOut() }
             }
             .buttonStyle(GhostButtonStyle(color: AppTheme.danger))
+            .disabled(busy)
         }
-        if store.selectedJournalID != nil {
-            Button("Version history") { Task { await loadHistory() } }
+        if cloud.verified, let journal = store.selectedJournal {
+            Button("Version history · " + journal.name) { Task { await loadHistory() } }
                 .font(.footnote)
                 .tint(AppTheme.primaryLight)
         }
@@ -176,7 +214,7 @@ struct CloudSyncCard: View {
                     Text("Cloud: \(conflict.cloudSummary)")
                         .font(.mono(11, .regular))
                         .foregroundStyle(AppTheme.textMuted)
-                    HStack {
+                    AdaptiveRow {
                         Button(conflict.localDeleted ? "Delete it" : "Keep mine") { Task { await resolve(conflict, choice: "local") } }
                         Button(conflict.cloudDeleted ? "Keep deleted" : conflict.localDeleted ? "Keep it" : "Keep cloud") { Task { await resolve(conflict, choice: "cloud") } }
                         if conflict.canDelete && !conflict.localDeleted && !conflict.cloudDeleted {
@@ -192,18 +230,32 @@ struct CloudSyncCard: View {
         }
     }
 
+    private func signOut() {
+        cloud.signOut { store.reloadFromCloudDatabase() }
+        email = ""
+        password = ""
+        displayName = ""
+        cloud.message = nil
+        conflicts = []
+        versions = []
+    }
+
     private func reloadConflicts() {
         guard let data = cloud.bridge.conflictViewsJson().data(using: String.Encoding.utf8) else { return }
         conflicts = (try? JSONDecoder().decode([CloudConflict].self, from: data)) ?? []
     }
 
     private func loadHistory() async {
-        guard let id = store.selectedJournalID else { return }
+        guard let id = store.selectedJournal?.id else { return }
         do {
             let value = try await cloud.bridge.historyJson(journalId: id)
+            guard store.selectedJournal?.id == id else { return }
             versions = try JSONDecoder().decode([CloudVersion].self, from: Data(value.utf8))
             showHistory = true
-        } catch { cloud.message = error.localizedDescription }
+        } catch {
+            cloud.refreshState()
+            cloud.message = error.localizedDescription
+        }
     }
 
     private func resolve(_ conflict: CloudConflict, choice: String) async {
@@ -222,6 +274,9 @@ struct CloudSyncCard: View {
             try await cloud.bridge.restoreVersion(id: version.id)
             store.reloadFromCloudDatabase()
             showHistory = false
-        } catch { cloud.message = error.localizedDescription }
+        } catch {
+            cloud.refreshState()
+            cloud.message = error.localizedDescription
+        }
     }
 }
