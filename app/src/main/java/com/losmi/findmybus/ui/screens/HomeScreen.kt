@@ -76,7 +76,7 @@ internal fun HomeScreen(
     val stats = remember(entries) { buildHomeStats(entries) }
     val newBuses = remember(entries) { countNewBuses(entries, ACTIVITY_DAYS) }
     val activity = remember(entries) { buildDailyActivity(entries, ACTIVITY_DAYS) }
-    val lastWeek = activity.takeLast(7).sumOf { it.value }
+    val week = remember(entries) { TravelInsights.overview(entries) }
     val recent = remember(entries) { entries.sortedByDescending { it.sightingSortKey }.take(6) }
     val picks = remember(entries) { topPicks(entries) }
     val commutes = remember(visible) { repeatCommutes(visible) }
@@ -136,38 +136,37 @@ internal fun HomeScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        val rideActivity = remember(entries) { buildDailyActivity(entries.filter { it.entryKind == "ride" }, 7) }
-        val week = remember(visible, rideActivity) {
-            val dates = rideActivity.map { it.label }.toSet()
-            TravelInsights.summarize(visible.map { journal ->
-                journal.copy(entries = journal.entries.filter { it.dateOfSighting in dates })
-            }, null).periods.first { it.label == "All time" }
-        }
         Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
             SectionLabel("Last 7 days", action = "Stats") { onOpenInsights(true) }
             AdaptiveChoices { item ->
                 Column(item) {
-                    Text(week.rides.toString(), style = monoStyle(25))
-                    Text("Rides", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                    Text(week.total.toString(), style = monoStyle(25))
+                    Text("Entries", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
                 }
                 Column(item) {
                     Text(week.duration, style = monoStyle(25))
-                    Text("On board", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
+                    Text("Time on board", color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall)
                 }
             }
             Spacer(Modifier.height(16.dp))
-            ColumnChart(rideActivity.map {
+            ColumnChart(week.days.map {
                 InsightPoint(parseIsoDateOrNull(it.label)?.let(::dayOfWeekShortName).orEmpty(), it.value)
             }, height = 72.dp)
             Spacer(Modifier.height(8.dp))
         }
         Spacer(Modifier.height(12.dp))
         Panel(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+            if (week.topLines.isNotEmpty()) {
+                SectionLabel("Top lines · All time")
+                week.topLines.forEachIndexed { index, line ->
+                    PickRow(Pick("Line", line.label, line.value), total = entries.size, showDivider = index < week.topLines.lastIndex)
+                }
+            }
             SectionLabel("Your logbook", action = "Stats") { onOpenInsights(false) }
             Text(listOf(countLabel(stats.totalLogs, "entry", "entries"),
                 countLabel(stats.uniqueBuses, "vehicle"), countLabel(stats.uniqueLines, "line")).joinToString(" · "),
                 style = MaterialTheme.typography.titleMedium)
-            Text("+${countLabel(lastWeek, "entry", "entries")} in 7 days · ${stats.currentStreak}-day streak", color = Tokens.TextSoft,
+            Text("+${countLabel(week.total, "entry", "entries")} in 7 days · ${stats.currentStreak}-day streak", color = Tokens.TextSoft,
                 style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(16.dp))
             ActivityStrip(activity)
@@ -221,7 +220,6 @@ private fun topPicks(entries: List<JournalEntry>): List<Pick> {
         .maxByOrNull { it.value }
 
     return listOfNotNull(
-        top { it.lineKey }?.let { Pick("Favourite line", it.key, it.value) },
         top { it.displayModel }?.let { Pick("Favourite model", it.key, it.value) },
         top { it.vehicleKey }?.takeIf { it.value > 1 }?.let { Pick("Most logged vehicle", it.key, it.value) }
     )

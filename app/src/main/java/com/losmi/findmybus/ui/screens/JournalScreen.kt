@@ -203,14 +203,6 @@ internal fun JournalScreen(
                         IconSquare(Icons.Filled.MoreVert, contentDescription = "Collection actions", onClick = { menuExpanded = true })
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(text = { Text("New collection") }, onClick = { menuExpanded = false; showCreateDialog = true })
-                            if (unknownIds.isNotEmpty()) {
-                                listOf("ride", "sighting").forEach { kind ->
-                                    DropdownMenuItem(
-                                        text = { Text("Mark " + unknownIds.size + " unknown as " + kind + "s") },
-                                        onClick = { menuExpanded = false; classifyAs = kind }
-                                    )
-                                }
-                            }
                             if (BG in filter.cities && candidates.isNotEmpty() && selectedJournal?.accepts(BG) == true)
                                 DropdownMenuItem(text = { Text("Move entries to Belgrade…") }, onClick = { menuExpanded = false; reassign = true })
                             DropdownMenuItem(text = { Text("Export JSON") }, onClick = { menuExpanded = false; export = true })
@@ -307,7 +299,7 @@ internal fun JournalScreen(
                             Pill("Sightings", kindFilter == "sighting", { kindFilter = "sighting" })
                             val unknown = entries.count { it.entryKind == "unknown" }
                             if (unknown > 0 || kindFilter == "unknown") {
-                                Pill("Unknown", kindFilter == "unknown", { kindFilter = "unknown" }, count = unknown)
+                                Pill("Unclassified", kindFilter == "unknown", { kindFilter = "unknown" }, count = unknown)
                             }
                         }
                         Spacer(Modifier.height(10.dp))
@@ -346,6 +338,20 @@ internal fun JournalScreen(
                             if (unnumbered > 0) "$unnumbered without a number" else null)
                         Text(counts.joinToString(" · "), color = Tokens.TextSoft,
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        if (unknownIds.isNotEmpty()) {
+                            var choosingKind by remember(unknownIds) { mutableStateOf(false) }
+                            Box {
+                                TextButton(onClick = { choosingKind = true }) { Text("Classify entries") }
+                                DropdownMenu(expanded = choosingKind, onDismissRequest = { choosingKind = false }) {
+                                    listOf("ride", "sighting").forEach { kind ->
+                                        DropdownMenuItem(
+                                            text = { Text("Mark as ${kind}s (${unknownIds.size})") },
+                                            onClick = { choosingKind = false; classifyAs = kind }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         if (journalFilterState.activeFilterCount > 0 || dateRange != LogbookDateRange.ALL || kindFilter.isNotEmpty()) {
                             Eyebrow(
                                 "Clear ×",
@@ -502,7 +508,7 @@ internal fun JournalScreen(
         AlertDialog(
             onDismissRequest = { classifyAs = null },
             title = { Text("Mark as " + classification + "s?") },
-            text = { Text("This changes " + unknownIds.size + " unknown entries matching your current filters in “" + selectedJournal.name + "”. Other entries stay unchanged.") },
+            text = { Text("This changes " + countLabel(unknownIds.size, "unclassified entry", "unclassified entries") + " matching your current filters in “" + selectedJournal.name + "”. Other entries stay unchanged.") },
             confirmButton = {
                 TextButton(onClick = {
                     val classified = TravelInsights.classifyUnknown(selectedJournal, unknownIds, classification)

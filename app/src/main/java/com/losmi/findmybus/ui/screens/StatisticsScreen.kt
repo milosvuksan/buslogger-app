@@ -234,7 +234,7 @@ private fun PrivateTravelStats(data: TravelSummary) {
     Panel {
         Text("${countLabel(data.rides, "ride")} · ${countLabel(data.sightings, "sighting")} · ${data.unknown} unknown", color = Tokens.Text)
         if (data.unknown > 0) {
-            Text("Only rides count below. To classify older entries, filter Unknown in Logbook and open the collection menu.",
+            Text("Only rides count below. In Logbook, filter the entries you want to update and choose Classify entries.",
                 color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         }
     }
