@@ -1,23 +1,64 @@
+# Local configuration and signing material
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+/local.properties
+/key.properties
+/keystore.properties
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.mobileprovision
+
+# Editor and workstation state
+/.idea/
+/.vscode/
+/.agents/
+/.codex/
 *.iml
+.DS_Store
+Thumbs.db
+*.swp
+
+# Gradle, Kotlin and Android builds
 /.gradle/
 /.kotlin/
-/local.properties
-/.idea/
-.DS_Store
-
-# PocketBase runtime state and secrets (migrations/hooks remain tracked)
-pocketbase/pocketbase
-pocketbase/pb_data/
-pocketbase/backups/
-pocketbase/.env
-pocketbase/deploy/findmybus-pocketbase.env
-/captures
-.externalNativeBuild
-.cxx
 **/build/
-.env.*
-!.env
-iosApp/*.xcodeproj
-iosApp/*.xcworkspace
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.apks
+*.hprof
+
+# XcodeGen and local Apple builds
+iosApp/*.xcodeproj/
+iosApp/*.xcworkspace/
 iosApp/DerivedData/
 iosApp/.xcodegen/
+xcuserdata/
+*.xcuserstate
+*.xcarchive/
+*.ipa
+
+# Local reference checkouts and generated exports
+/stationstuff/
+/webdeployed/
+node_modules/
+.next/
+*.tsbuildinfo
+
+# Runtime and test data. Keep the pinned catalogs and migrations.
+pocketbase/pocketbase
+pocketbase/pocketbase.exe
+pb_data/
+pocketbase/backups/
+__pycache__/
+*.py[cod]
+/transit/generated/*.sqlite*
+/transit/belgrade/sources/*.zip
