@@ -239,7 +239,7 @@ struct SettingsTab: View {
                     .font(.mono(12, .regular))
                     .foregroundStyle(AppTheme.textMuted)
                 Text("·").foregroundStyle(AppTheme.textMuted)
-                Link("GitHub", destination: URL(string: "https://github.com/milosvuksan/FindMyBusApp")!)
+                Link("GitHub", destination: URL(string: "https://github.com/milosvuksan/buslogger-app")!)
                     .font(.footnote)
                     .tint(AppTheme.primaryLight)
             }

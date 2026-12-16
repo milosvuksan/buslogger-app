@@ -190,7 +190,7 @@ fun SettingsScreen(
                     text = "GitHub",
                     color = Tokens.PrimaryLight,
                     style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
-                    modifier = Modifier.clickable { uriHandler.openUri("https://github.com/milosvuksan/FindMyBusApp") }
+                    modifier = Modifier.clickable { uriHandler.openUri("https://github.com/milosvuksan/buslogger-app") }
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
