@@ -150,7 +150,7 @@ private fun EntryDialog(
     var change by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     var garage by remember { mutableStateOf(initial.garageNumber) }
-    var kind by remember { mutableStateOf(initial.entryKind) }
+    val kind = if (editing) initial.entryKind else "ride"
     var line by remember { mutableStateOf(initial.lineNumber) }
     var title by remember { mutableStateOf(initial.lineTitle) }
     var overrides by remember {
@@ -193,7 +193,6 @@ private fun EntryDialog(
         "ride" -> "ride"
         else -> "entry"
     }
-    var convert by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val normalizedDay = remember(date) { normalizeRideDate(date) }
     val day = normalizedDay ?: initial.dateOfSighting.takeIf { editing && it == date }
@@ -272,7 +271,7 @@ private fun EntryDialog(
                                 ), journalId)
                             }
                         }
-                    ) { Text(if (editing || compact || short) "Save" else if (kind == "ride") "Log ride" else "Log sighting") }
+                    ) { Text(if (editing || compact || short) "Save" else "Log ride") }
                 }
                 if (!short) Hairline()
             }) {
@@ -293,13 +292,6 @@ private fun EntryDialog(
                         }
                     }
                     if (!validTarget) Text("Choose an available collection for this city.", color = Tokens.Danger)
-                    PillRow {
-                        Pill("Ride", kind == "ride", { kind = "ride" })
-                        Pill("Sighting", kind == "sighting", {
-                            if (initial.isOpen && kind != "sighting") convert = true else kind = "sighting"
-                        })
-                        if (editing) Pill("Unknown", kind == "unknown", { kind = "unknown" })
-                    }
                     if (!identified) {
                         Text(if (train) "Enter a corridor or a train marking." else "Enter a line or a garage number.",
                             color = Tokens.TextSoft, style = MaterialTheme.typography.bodySmall)
@@ -542,15 +534,6 @@ private fun EntryDialog(
             dismissButton = { TextButton(onClick = { suggestedLine = null }) { Text("Keep line") } })
     }
 
-    if (convert) {
-        AlertDialog(
-            onDismissRequest = { convert = false },
-            title = { Text("Change this open ride to a sighting?") },
-            text = { Text("Saving will end the open ride and remove it from ride statistics.") },
-            confirmButton = { TextButton(onClick = { kind = "sighting"; convert = false }) { Text("Change to sighting") } },
-            dismissButton = { TextButton(onClick = { convert = false }) { Text("Keep ride") } }
-        )
-    }
     if (deleting && onDelete != null) {
         AlertDialog(
             onDismissRequest = { deleting = false },

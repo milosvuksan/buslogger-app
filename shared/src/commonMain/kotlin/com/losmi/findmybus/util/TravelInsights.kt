@@ -67,10 +67,9 @@ object TravelInsights {
     fun durationLabel(boarding: String, exit: String, nextDay: Boolean): String =
         rideSeconds(boarding, exit, nextDay)?.let { durationText(it.toLong()) }.orEmpty()
 
-    fun classifyUnknown(journal: Journal, selectedIds: Set<String>, kind: String): Journal {
-        require(kind == "ride" || kind == "sighting")
+    fun markAsRides(journal: Journal, selectedIds: Set<String>): Journal {
         return journal.copy(entries = journal.entries.map {
-            if (it.entryKind == "unknown" && it.id in selectedIds) it.copy(entryKind = kind) else it
+            if (it.entryKind == "unknown" && it.id in selectedIds) it.copy(entryKind = "ride") else it
         })
     }
 

@@ -174,7 +174,6 @@ internal fun JournalScreen(
     }
 
     val entries = shown?.entries.orEmpty()
-    var kindFilter by remember(selectedJournal?.id) { mutableStateOf("") }
     val search = remember(entries) { LogbookSearch(entries) }
     val matchingEntries = remember(search, journalFilterState.searchQuery) { search.filter(journalFilterState.searchQuery) }
     val filteredEntries = matchingEntries.filter { entry ->
@@ -182,11 +181,11 @@ internal fun JournalScreen(
         val matchesModel = journalFilterState.selectedModels.isEmpty() || entry.displayModel in journalFilterState.selectedModels
         val matchesSize = journalFilterState.selectedSizes.isEmpty() || entry.busSize in journalFilterState.selectedSizes
         val matchesDate = LogbookView.inDateRange(entry, dateRange)
-        matchesLine && matchesModel && matchesSize && matchesDate && (kindFilter.isEmpty() || entry.entryKind == kindFilter)
+        matchesLine && matchesModel && matchesSize && matchesDate
     }
     val candidates = filteredEntries.filter { it.networkId == NS }
     val unknownIds = filteredEntries.filter { it.entryKind == "unknown" }.map { it.id }.toSet()
-    var classifyAs by remember(selectedJournal, unknownIds) { mutableStateOf<String?>(null) }
+    var confirmRides by remember(selectedJournal, unknownIds) { mutableStateOf(false) }
     val groupedEntries = if (display.byVehicle) LogbookView.group(filteredEntries, sortOrder) else emptyList()
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -288,21 +287,11 @@ internal fun JournalScreen(
                                 Text(if (showOptions) "Hide options" else "View options")
                                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
-                            Text(listOf(sortOrder.label, dateRange.label, kindFilter).filter(String::isNotBlank).joinToString(" · "),
+                            Text(listOf(sortOrder.label, dateRange.label).filter(String::isNotBlank).joinToString(" · "),
                                 modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Tokens.TextSoft)
                         }
                     }
                     if (showOptions && entries.isNotEmpty()) {
-                        PillRow {
-                            Pill("All", kindFilter.isBlank(), { kindFilter = "" })
-                            Pill("Rides", kindFilter == "ride", { kindFilter = "ride" })
-                            Pill("Sightings", kindFilter == "sighting", { kindFilter = "sighting" })
-                            val unknown = entries.count { it.entryKind == "unknown" }
-                            if (unknown > 0 || kindFilter == "unknown") {
-                                Pill("Unclassified", kindFilter == "unknown", { kindFilter = "unknown" }, count = unknown)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
                         AdaptiveChoices { item ->
                             LogbookOptionChip(
                                 label = "Sort",
@@ -339,24 +328,13 @@ internal fun JournalScreen(
                         Text(counts.joinToString(" · "), color = Tokens.TextSoft,
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         if (unknownIds.isNotEmpty()) {
-                            var choosingKind by remember(unknownIds) { mutableStateOf(false) }
-                            Box {
-                                TextButton(onClick = { choosingKind = true }) { Text("Classify entries") }
-                                DropdownMenu(expanded = choosingKind, onDismissRequest = { choosingKind = false }) {
-                                    listOf("ride", "sighting").forEach { kind ->
-                                        DropdownMenuItem(
-                                            text = { Text("Mark as ${kind}s (${unknownIds.size})") },
-                                            onClick = { choosingKind = false; classifyAs = kind }
-                                        )
-                                    }
-                                }
-                            }
+                            TextButton(onClick = { confirmRides = true }) { Text("Mark as rides (" + unknownIds.size + ")") }
                         }
-                        if (journalFilterState.activeFilterCount > 0 || dateRange != LogbookDateRange.ALL || kindFilter.isNotEmpty()) {
+                        if (journalFilterState.activeFilterCount > 0 || dateRange != LogbookDateRange.ALL) {
                             Eyebrow(
                                 "Clear ×",
                                 color = Tokens.PrimaryLight,
-                                modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { journalFilterState = BusFilterState(); dateRange = LogbookDateRange.ALL; kindFilter = "" }
+                                modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { journalFilterState = BusFilterState(); dateRange = LogbookDateRange.ALL }
                             )
                         }
                     }
@@ -375,7 +353,7 @@ internal fun JournalScreen(
                             title = "Nothing matches",
                             subtitle = "Try a broader search or clear the line, model, size or date filters.",
                             action = "Clear filters",
-                            onAction = { journalFilterState = BusFilterState(); dateRange = LogbookDateRange.ALL; kindFilter = "" }
+                            onAction = { journalFilterState = BusFilterState(); dateRange = LogbookDateRange.ALL }
                         )
                     }
                 }
@@ -503,22 +481,20 @@ internal fun JournalScreen(
         )
     }
 
-    val classification = classifyAs
-    if (classification != null && selectedJournal != null) {
+    if (confirmRides && selectedJournal != null) {
         AlertDialog(
-            onDismissRequest = { classifyAs = null },
-            title = { Text("Mark as " + classification + "s?") },
+            onDismissRequest = { confirmRides = false },
+            title = { Text("Mark as rides?") },
             text = { Text("This changes " + countLabel(unknownIds.size, "unclassified entry", "unclassified entries") + " matching your current filters in “" + selectedJournal.name + "”. Other entries stay unchanged.") },
             confirmButton = {
                 TextButton(onClick = {
-                    val classified = TravelInsights.classifyUnknown(selectedJournal, unknownIds, classification)
+                    val classified = TravelInsights.markAsRides(selectedJournal, unknownIds)
                     if (onSave(journals.map { if (it.id == selectedJournal.id) classified else it })) {
-                        classifyAs = null
-                        kindFilter = classification
+                        confirmRides = false
                     }
                 }) { Text("Confirm") }
             },
-            dismissButton = { TextButton(onClick = { classifyAs = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmRides = false }) { Text("Cancel") } }
         )
     }
     if (showDeleteDialog && selectedJournal != null) {

@@ -112,7 +112,7 @@ fun StatisticsScreen(modifier: Modifier = Modifier, journals: List<Journal>, las
             journals.isEmpty() -> EmptyState(
                 TelemetryIcons.Stats,
                 "No data yet",
-                "Log a ride or sighting to see your stats."
+                "Log a ride to see your stats."
             )
             entries.isEmpty() -> EmptyState(
                 TelemetryIcons.Stats,
@@ -232,9 +232,12 @@ private fun PrivateTravelStats(data: TravelSummary) {
 
     SectionLabel("Your travel")
     Panel {
-        Text("${countLabel(data.rides, "ride")} · ${countLabel(data.sightings, "sighting")} · ${data.unknown} unknown", color = Tokens.Text)
+        Text(countLabel(data.rides, "ride"), color = Tokens.Text)
+        if (data.sightings + data.unknown > 0) {
+            Text(countLabel(data.sightings + data.unknown, "historical entry", "historical entries") + " excluded", color = Tokens.TextMuted)
+        }
         if (data.unknown > 0) {
-            Text("Only rides count below. In Logbook, filter the entries you want to update and choose Classify entries.",
+            Text("Only rides count below. In Logbook, filter the entries you want to update and choose Mark as rides.",
                 color = Tokens.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         }
     }

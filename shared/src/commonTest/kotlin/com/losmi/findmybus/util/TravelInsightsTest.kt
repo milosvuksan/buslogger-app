@@ -48,11 +48,11 @@ class TravelInsightsTest {
     @Test fun bulkClassificationTouchesOnlyVisibleUnknownEntriesAndPreservesFields() {
         val original = ride.copy(id = "old", entryKind = "unknown", exitStation = RideStationSelection("s", "Centar"))
         val hidden = original.copy(id = "hidden")
-        val journal = group(ride, original, hidden)
-        val updated = TravelInsights.classifyUnknown(journal, setOf(ride.id, original.id), "sighting")
-        assertEquals(listOf(ride, original.copy(entryKind = "sighting"), hidden), updated.entries)
+        val historical = ride.copy(id = "seen", entryKind = "sighting")
+        val journal = group(ride, original, hidden, historical)
+        val updated = TravelInsights.markAsRides(journal, setOf(ride.id, original.id, historical.id))
+        assertEquals(listOf(ride, original.copy(entryKind = "ride"), hidden, historical), updated.entries)
         assertEquals("unknown", journal.entries[1].entryKind)
-        assertFailsWith<IllegalArgumentException> { TravelInsights.classifyUnknown(journal, emptySet(), "guess") }
     }
 
     @Test fun invalidDatesAndClockTimesAreExcludedOnlyFromAffectedCharts() {

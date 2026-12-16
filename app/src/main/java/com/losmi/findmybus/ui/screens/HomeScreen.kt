@@ -106,7 +106,7 @@ internal fun HomeScreen(
             EmptyState(
                 icon = TelemetryIcons.Bus,
                 title = if (visible.isEmpty()) "Start tracking" else "No entries yet",
-                subtitle = "Log a ride or sighting in your selected city.",
+                subtitle = "Log a ride in your selected city.",
                 action = if (visible.isEmpty()) "Create collection" else "Log first entry",
                 onAction = logAction
             )
