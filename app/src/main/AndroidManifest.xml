@@ -17,16 +17,6 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.BusLogger">
-        <activity
-            android:name=".SplashActivity"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:theme="@style/Theme.BusLogger">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
         <!-- Compose remeasures in place so rotation keeps focus and unsaved journal edits. -->
         <activity
             android:name=".MainActivity"
@@ -34,8 +24,18 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/app_name"
-            android:theme="@style/Theme.BusLogger">
-        </activity>
+            android:theme="@style/Theme.BusLogger" />
+        <!-- Keep existing home-screen shortcuts while launching MainActivity directly. -->
+        <activity-alias
+            android:name=".SplashActivity"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 
 </manifest>
